@@ -465,10 +465,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    ===================================================================== */
 const CONFIG = {
   siteName: '同步計時器',
-  // 舊場次（網址 room=B 這類單一大寫字母）沒有自訂名稱時顯示的標題；
-  // 新場次的名稱在首頁「建立新場次」時填寫，之後可在控制台修改
-  title: '深耕年會　下午議程',
-  subtitle: 'B組｜多元人才培訓與全人照護教育',
 
   // 貼上 Google Apps Script「網頁應用程式」網址（/exec 結尾）。
   // 留空 = 單機模式：只有同一台電腦、同一個瀏覽器的不同視窗會同步（方便先測試）。
@@ -484,26 +480,8 @@ const CONFIG = {
 
   msgPresets: ['剩 3 分鐘', '剩 2 分鐘，請準備結束', '時間到，謝謝', '進入 Q&A', '休息時間'],
 
-  // 舊場次的內建議程（新場次的議程在建立時填寫，或在控制台編輯）
-  agenda: {
-    B: [
-      { time: '13:30', title: '座長開場',           who: '座長',   min: 5  },
-      { time: '13:35', title: '講題 1（待填）',     who: '講者 1', min: 10 },
-      { time: '13:45', title: '講題 2（待填）',     who: '講者 2', min: 10 },
-      { time: '13:55', title: '講題 3（待填）',     who: '講者 3', min: 10 },
-      { time: '14:05', title: '講題 4（待填）',     who: '講者 4', min: 10 },
-      { time: '14:15', title: '講題 5（待填）',     who: '講者 5', min: 10 },
-      { time: '14:25', title: '講題 6（待填）',     who: '講者 6', min: 10 },
-      { time: '14:35', title: '中場休息',           who: '',       min: 15 },
-      { time: '14:50', title: '講題 7（待填）',     who: '講者 7', min: 10 },
-      { time: '15:00', title: '講題 8（待填）',     who: '講者 8', min: 10 },
-      { time: '15:10', title: '講題 9（待填）',     who: '講者 9', min: 10 },
-      { time: '15:20', title: '講題 10（待填）',    who: '講者 10', min: 10 },
-      { time: '15:30', title: '講題 11（待填）',    who: '講者 11', min: 10 },
-      { time: '15:40', title: '講題 12（待填）',    who: '講者 12', min: 10 },
-      { time: '15:50', title: '綜合討論與座長總結', who: '座長',   min: 15 },
-    ],
-  },
+  // 內建議程（目前不使用；各場次的議程在建立時填寫，或在控制台編輯）
+  agenda: {},
 };
 
 /* =====================================================================
@@ -568,7 +546,7 @@ const Q = new URLSearchParams(location.search);
 const ROOM_RAW = (Q.get('room') || '').replace(/[^\w-]/g,'').slice(0,20);
 const HOME = !ROOM_RAW;                          // 網址沒有場次代號 → 首頁（建立／開啟場次）
 const ROOM = ROOM_RAW || 'B';
-const LEGACY = /^[A-Z]$/.test(ROOM);              // 舊場次（A、B…）：不需控制金鑰
+const LEGACY = false;                            // 本站所有場次都需要控制金鑰（不開放舊版 A、B… 這類免金鑰場次）
 const MODE = Q.get('mode') === 'control' ? 'control' : 'display';
 const VIEW = ['speaker', 'timer'].includes(Q.get('view')) ? 'speaker' : 'full';   // speaker＝講師電腦：只顯示計時器
 const PICK = !HOME && !Q.get('mode') && !Q.get('view');   // 網址沒指定模式 → 先顯示模式選單
@@ -603,7 +581,6 @@ function defaultAgenda(){ return (LEGACY && CONFIG.agenda[ROOM]) || []; }
 function meta(){
   const m = S && S.meta;
   if (m && m.title) return m;
-  if (LEGACY) return ROOM === 'B' ? { title: CONFIG.title, subtitle: CONFIG.subtitle } : { title: CONFIG.siteName, subtitle: '會場 ' + ROOM };
   return { title: CONFIG.siteName, subtitle: '' };
 }
 function canControl(){ return LOCAL || LEGACY || KEY_OK === true; }
@@ -1268,7 +1245,7 @@ function openRoom(){
   else {
     const code = v.replace(/[^\w-]/g, '');
     if (!code) { $('openErr').textContent = '代號格式不對'; return; }
-    q = '?room=' + encodeURIComponent(/^[a-z]$/.test(code) ? code.toUpperCase() : (/^[A-Z]$/.test(code) ? code : code.toLowerCase()));
+    q = '?room=' + encodeURIComponent(code.toLowerCase());
   }
   location.href = BASE + q;
 }
