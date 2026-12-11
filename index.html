@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同步計時器</title>
+<style>
+:root{
+  --bg:#f2f6ef; --card:#ffffff; --ink:#1f2d24; --muted:#6b7a70; --line:#dfe7dc;
+  --green:#2f7d4f; --green-soft:#e3f0e6; --amber:#c98a00; --orange:#d9480f; --red:#c92a2a;
+  --radius:16px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;background:var(--bg);color:var(--ink);}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:8px 14px}
+button:hover{border-color:var(--green)}
+button.primary{background:var(--green);color:#fff;border-color:var(--green)}
+button.danger{color:var(--red)}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:6px 10px}
+button.ghost:hover{color:var(--ink);border-color:var(--line)}
+input,textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;color:var(--ink)}
+.num{font-variant-numeric:tabular-nums;font-family:"Segoe UI","Roboto","Helvetica Neue",Arial,sans-serif}
+
+/* header */
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 24px;background:linear-gradient(90deg,#2f7d4f,#5aa36f);color:#fff}
+.top .title{font-size:22px;font-weight:700;letter-spacing:1px}
+.top .sub{font-size:14px;opacity:.9;margin-top:2px}
+.top .meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.top .ghost{color:#eaf5ec}
+.top .ghost:hover{color:#fff;border-color:rgba(255,255,255,.5)}
+#clock{font-size:18px;font-weight:600}
+.conn{font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.18);white-space:nowrap}
+.conn.bad{background:#fff;color:var(--red);font-weight:700}
+
+/* layout */
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:20px;padding:20px 24px;max-width:1500px;margin:0 auto}
+.leftcol{display:flex;flex-direction:column;gap:20px;min-width:0}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 1px 3px rgba(0,0,0,.06);border:1px solid var(--line)}
+
+/* timer */
+.timer{padding:22px 28px 24px;position:relative;overflow:hidden}
+.timer .lbl{font-size:14px;color:var(--muted);letter-spacing:2px}
+.timer .curTitle{font-size:clamp(20px,2.2vw,30px);font-weight:700;margin-top:6px;line-height:1.35}
+.timer .curWho{font-size:clamp(16px,1.6vw,22px);color:var(--muted);margin-top:4px;min-height:1.4em}
+.digits{font-size:clamp(84px,13vw,220px);font-weight:700;line-height:1;margin:18px 0 14px;color:var(--green);letter-spacing:2px;transition:color .3s}
+.bar{height:12px;border-radius:99px;background:var(--green-soft);overflow:hidden}
+.bar>div{height:100%;width:0;background:var(--green);border-radius:99px;transition:width .25s linear,background .3s}
+body:not(.speaker) .bar{height:18px}
+.ticks{position:relative;height:62px;margin-top:4px}
+.ticks.two{height:118px}
+.ticks span.low{top:56px}
+.ticks span.low i{height:56px;margin-top:-48px}
+.ticks span{position:absolute;top:0;transform:translateX(-50%);font-size:13px;font-weight:700;white-space:nowrap;text-align:center;line-height:1.35}
+.ticks span b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.ticks span i{display:block;width:2px;height:8px;margin:0 auto 2px;background:currentColor}
+.ticks .k1{color:var(--amber)} .ticks .k2{color:var(--orange)} .ticks .k3{color:var(--red);transform:translateX(-100%);text-align:right}
+.ticks .k3 i{margin:0 0 2px auto}
+.ticks em{font-style:normal;font-weight:400;font-size:12px;display:block;color:var(--muted)}
+body.speaker .ticks{display:none}
+.rtable{border-collapse:collapse;margin-top:10px;font-size:15px}
+.rtable th,.rtable td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;white-space:nowrap}
+.rtable th{color:var(--muted);font-weight:600}
+.rtable.mode-bell .c-sign,.rtable.mode-sign .c-bell,.rtable.mode-none .c-bell,.rtable.mode-none .c-sign{display:none}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px}
+.sw1{background:var(--amber)} .sw2{background:var(--orange)} .sw3{background:var(--red)}
+select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:none;border-radius:0;padding:8px 16px;background:#fff}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--green);color:#fff;font-weight:700}
+.nextBell{font-size:18px;padding:10px 14px;border-radius:12px;background:#f4f8f2;color:var(--ink)}
+.nextBell b{font-variant-numeric:tabular-nums}
+.nextBell.soon{background:#fff3cd;color:#7a5200;font-weight:700;animation:blink .8s steps(2,start) infinite}
+.statusLine{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:16px;color:var(--muted);flex-wrap:wrap}
+.pill{display:inline-block;padding:3px 12px;border-radius:99px;background:var(--green-soft);color:var(--green);font-weight:700}
+.st-warn .digits{color:var(--amber)} .st-warn .bar>div{background:var(--amber)} .st-warn .pill{background:#fbf1d6;color:var(--amber)}
+.st-hurry .digits{color:var(--orange)} .st-hurry .bar>div{background:var(--orange)} .st-hurry .pill{background:#fde4d8;color:var(--orange)}
+.st-over .digits{color:var(--red);animation:blink 1s steps(2,start) infinite} .st-over .bar>div{background:var(--red)} .st-over .pill{background:#fbdcdc;color:var(--red)}
+.st-paused .digits{opacity:.55}
+@keyframes blink{to{opacity:.35}}
+
+/* agenda */
+.agenda{padding:18px 20px;align-self:start}
+.agenda h2{margin:0 0 10px;font-size:18px;color:var(--green)}
+.agenda ol{list-style:none;margin:0;padding:0}
+.agenda li{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;padding:10px 10px;border-radius:12px;border-bottom:1px dashed var(--line)}
+.agenda li:last-child{border-bottom:none}
+.agenda li .t{color:var(--muted);font-weight:600}
+.agenda li .ti{font-weight:600;line-height:1.35}
+.agenda li .ti small{display:block;font-weight:400;color:var(--muted);font-size:13px;margin-top:2px}
+.agenda li .m{font-size:13px;color:var(--muted);white-space:nowrap}
+.agenda li.done{opacity:.45}
+.agenda li.cur{background:var(--green-soft);border-bottom-color:transparent;box-shadow:inset 4px 0 0 var(--green)}
+.agenda li.cur .t{color:var(--green)}
+.ctl .agenda li{cursor:pointer}
+.ctl .agenda li:hover{background:#f4f8f2}
+.ctl .agenda li.cur:hover{background:var(--green-soft)}
+
+/* control panel */
+.control{padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+.control h3{margin:0;font-size:16px;color:var(--green)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row .sp{flex:1}
+.bigbtn{font-size:20px;padding:12px 22px;border-radius:12px;font-weight:700}
+.hint{font-size:13px;color:var(--muted)}
+details{border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;color:var(--green);font-weight:700}
+textarea{width:100%;min-height:220px;font-family:Consolas,"Courier New",monospace;font-size:14px;line-height:1.6;margin-top:8px}
+.control.locked>*:not(#ctlNotice):not(.row:first-child){opacity:.4;pointer-events:none}
+.links code{background:#f4f8f2;border-radius:8px;padding:4px 8px;font-size:12px;word-break:break-all}
+.links .row{margin:4px 0}
+
+/* message banner */
+.msg{position:fixed;left:50%;top:84px;transform:translateX(-50%);background:var(--red);color:#fff;font-size:clamp(24px,3.6vw,52px);font-weight:800;padding:14px 36px;border-radius:18px;box-shadow:0 8px 30px rgba(0,0,0,.25);z-index:20;max-width:92vw;text-align:center;letter-spacing:2px}
+.bellcue{font-size:26px;font-weight:800;text-align:center;padding:12px;border-radius:12px;cursor:pointer;animation:blink 0.6s steps(2,start) 6}
+.bellcue.b1{background:#fbf1d6;color:var(--amber)} .bellcue.b2{background:#fde4d8;color:var(--orange)} .bellcue.b3{background:#fbdcdc;color:var(--red)}
+.syncWarn{position:fixed;left:16px;bottom:16px;z-index:35;background:var(--red);color:#fff;font-size:15px;font-weight:700;padding:10px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:90vw}
+.toast{position:fixed;right:20px;bottom:20px;background:#1f2d24;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:70;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:.95}
+
+/* speaker (big-number) view */
+body.speaker{background:#0d1712;color:#e9f2eb}
+body.speaker .top{background:transparent;padding:10px 20px;opacity:.35;transition:opacity .2s}
+body.speaker .top:hover{opacity:1}
+body.speaker main{display:block;padding:0 3vw;max-width:none}
+body.speaker .agenda,body.speaker .control{display:none}
+body.speaker .timer{background:transparent;border:none;box-shadow:none;text-align:center;padding:2vh 0}
+body.speaker .timer .lbl{display:none}
+body.speaker .timer .curTitle{font-size:clamp(22px,3vw,48px);color:#e9f2eb}
+body.speaker .timer .curWho{font-size:clamp(18px,2.4vw,36px);color:#9fb7a7}
+body.speaker .digits{font-size:min(30vw,62vh);margin:2vh 0;color:#5fd08a}
+body.speaker .bar{height:16px;background:#1f3328;max-width:80vw;margin:0 auto}
+body.speaker .bar>div{background:#5fd08a}
+body.speaker .statusLine{justify-content:center;font-size:clamp(16px,1.8vw,26px);color:#9fb7a7}
+body.speaker .pill{background:#1f3328;color:#5fd08a}
+body.speaker .st-warn .digits{color:#ffc53d} body.speaker .st-warn .bar>div{background:#ffc53d}
+body.speaker .st-hurry .digits{color:#ff8a3d} body.speaker .st-hurry .bar>div{background:#ff8a3d}
+body.speaker .st-over .digits{color:#ff4d4f} body.speaker .st-over .bar>div{background:#ff4d4f}
+body.speaker .msg{top:auto;bottom:6vh;font-size:clamp(32px,5vw,80px)}
+body.speaker .top{opacity:0}
+body.speaker #nextLine{display:none}
+.rules{display:none}
+body.speaker .rules{display:block;margin:1.8vh auto 0;max-width:1100px}
+body.speaker .digits{font-size:min(26vw,40vh);margin:1vh 0 1.5vh}
+body.speaker .timer{padding:1vh 0}
+body.speaker .timer .curWho{margin-top:0}
+.rules .rhead{font-size:clamp(15px,1.6vw,24px);color:#9fb7a7;margin-bottom:1.2vh}
+.rules .rhead b{color:#ff8a3d}
+.rules .rrow{display:flex;gap:1.2vw;justify-content:center;flex-wrap:wrap}
+.rules .r{flex:1;min-width:170px;max-width:340px;border:2px solid #2a4436;border-radius:14px;padding:1vh 1vw;color:#9fb7a7;font-size:clamp(15px,1.6vw,24px);line-height:1.45;transition:all .3s}
+.rules .r b{display:block;font-size:1.25em;color:#e9f2eb}
+.rules .r .dot{display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-right:.4em;vertical-align:-.05em}
+.rules .r1 .dot{background:#ffc53d} .rules .r2 .dot{background:#ff8a3d} .rules .r3 .dot{background:#ff4d4f}
+.rules .r.on{color:#0d1712} .rules .r.on b{color:#0d1712}
+.rules .r1.on{background:#ffc53d;border-color:#ffc53d} .rules .r2.on{background:#ff8a3d;border-color:#ff8a3d} .rules .r3.on{background:#ff4d4f;border-color:#ff4d4f}
+.rules .r.on .dot{background:#0d1712}
+.rules .r.past{opacity:.45}
+.rules .best{display:inline-block;font-size:.8em;font-weight:700;background:#ff8a3d;color:#0d1712;border-radius:99px;padding:0 .6em;margin-left:.4em}
+.rules .r2.on .best{background:#0d1712;color:#ff8a3d}
+body.speaker{cursor:default}
+.fsHint{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(13,23,18,.82);color:#e9f2eb;font-size:clamp(22px,3vw,40px);font-weight:700;cursor:pointer;text-align:center;line-height:1.8}
+.fsHint small{display:block;font-size:.5em;font-weight:400;color:#9fb7a7}
+.picker{position:fixed;inset:0;z-index:50;background:linear-gradient(160deg,#eaf3e6,#d7ead9);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;color:var(--ink)}
+.pickBox{width:min(980px,100%)}
+.pickHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.pickT{font-size:clamp(24px,3vw,36px);font-weight:800;color:var(--green);letter-spacing:1px}
+.pickS{font-size:16px;color:var(--muted);margin-top:4px}
+.pickQ{font-size:20px;font-weight:700;margin:28px 0 14px}
+.pickList{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.pickCard{display:flex;flex-direction:column;gap:8px;background:#fff;border:2px solid var(--line);border-radius:18px;padding:26px 22px;text-decoration:none;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.05);transition:transform .15s,border-color .15s}
+.pickCard:hover{border-color:var(--green);transform:translateY(-3px)}
+.pickCard.now{border-color:var(--green);background:#f4faf3}
+.pickCard .pi{font-size:44px}
+.pickCard .pn{font-size:22px;font-weight:800}
+.pickCard .pn em{font-style:normal;font-size:13px;background:var(--green);color:#fff;border-radius:99px;padding:2px 10px;margin-left:8px;vertical-align:middle}
+.pickCard .pd{font-size:15px;color:var(--muted);line-height:1.5}
+.pickNote{margin-top:18px;font-size:14px;color:var(--muted)}
+body.picking main, body.picking .top{visibility:hidden}
+.pickCard.off{opacity:.55;cursor:not-allowed;background:#f6f6f4}
+.pickCard.off:hover{transform:none;border-color:var(--line)}
+.pickFoot{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pickFoot a{color:var(--green);font-weight:700}
+
+/* home（首頁：建立／開啟場次） */
+.home{position:fixed;inset:0;z-index:55;background:linear-gradient(160deg,#eaf3e6,#d7ead9);overflow:auto;padding:28px 20px 40px;color:var(--ink)}
+.homeBox{width:min(1040px,100%);margin:0 auto}
+.homeT{font-size:clamp(26px,3.4vw,40px);font-weight:800;color:var(--green);letter-spacing:1px}
+.homeS{font-size:16px;color:var(--muted);margin-top:6px;line-height:1.6}
+.homeGrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,1fr);gap:18px;margin-top:22px;align-items:start}
+.homeCol{display:flex;flex-direction:column;gap:18px;min-width:0}
+.hcard{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+.hcard h2{margin:0 0 12px;font-size:20px;color:var(--green)}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.field label{font-weight:700;font-size:15px}
+.field label small{font-weight:400;color:var(--muted);margin-left:6px}
+.field input{width:100%}
+.field textarea{min-height:150px;margin-top:0}
+.err{color:var(--red);font-weight:700;font-size:14px}
+.myRooms{list-style:none;margin:0;padding:0}
+.myRooms li{padding:10px 0;border-bottom:1px dashed var(--line)}
+.myRooms li:last-child{border-bottom:none}
+.myRooms .mt{font-weight:700}
+.myRooms .md{font-size:13px;color:var(--muted);margin:2px 0 6px}
+.myRooms .row button{padding:5px 10px;font-size:14px}
+
+/* 分享連結（首頁建立後、控制台內共用） */
+.share{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.shareItem{display:grid;grid-template-columns:116px minmax(0,1fr);gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff}
+.shareItem.secret{border-color:#f0b9a3;background:#fff8f4}
+.shareItem .qr{width:116px;height:116px;background:#fff;border-radius:8px}
+.shareItem .qr svg{width:100%;height:100%;display:block}
+.shareItem .sn{font-weight:800;font-size:16px}
+.shareItem .sd{font-size:13px;color:var(--muted);margin:2px 0 6px;line-height:1.5}
+.shareItem.secret .sd{color:#a2400f}
+.shareItem code{display:block;background:#f4f8f2;border-radius:8px;padding:6px 8px;font-size:12px;word-break:break-all;margin-bottom:6px}
+.shareItem .row button{padding:5px 10px;font-size:14px}
+.codeTag{display:inline-block;font-family:Consolas,"Courier New",monospace;font-size:20px;font-weight:800;letter-spacing:3px;background:var(--green-soft);color:var(--green);border-radius:10px;padding:2px 12px}
+.notice{border-radius:12px;padding:12px 14px;background:#fff3cd;color:#7a5200;font-weight:700;line-height:1.6}
+.notice.red{background:#fbdcdc;color:var(--red)}
+.notFound{max-width:640px;margin:12vh auto;padding:28px;text-align:center}
+.notFound h2{color:var(--red);margin-top:0}
+
+@media (max-width:900px){
+  main{grid-template-columns:1fr;padding:14px}
+  .homeGrid{grid-template-columns:1fr}
+  .shareItem{grid-template-columns:90px minmax(0,1fr)}
+  .shareItem .qr{width:90px;height:90px}
+  .top{flex-direction:column;align-items:flex-start;padding:12px 16px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="title" id="title"></div>
+    <div class="sub" id="subtitle"></div>
+  </div>
+  <div class="meta">
+    <span id="clock" class="num"></span>
+    <span id="conn" class="conn">連線中…</span>
+    <button id="btnSound" class="ghost" title="提示音：剩 3 分鐘響 1 聲、剩 2 分鐘響 2 聲、時間到響 3 聲">🔕 提示音關</button>
+    <button id="btnMode" class="ghost" title="切換：計時人員／座長／講師">⇄ 切換模式</button>
+    <a id="btnHome" class="ghost" href="./" title="回到首頁：建立或開啟其他場次" style="color:#eaf5ec;text-decoration:none;padding:6px 10px">🏠 首頁</a>
+    <button id="btnFs" class="ghost">⛶ 全螢幕</button>
+  </div>
+</header>
+
+<main>
+  <div class="leftcol">
+    <section class="card timer" id="timerCard">
+      <div class="lbl">目前進行</div>
+      <div class="curTitle" id="curTitle">—</div>
+      <div class="curWho" id="curWho"></div>
+      <div class="digits num" id="digits">--:--</div>
+      <div class="bar" id="bar"><div id="barFill"></div></div>
+      <div class="ticks" id="ticks"></div>
+      <div class="statusLine">
+        <span><span class="pill" id="pill">待命</span> <span id="statusText"></span></span>
+        <span id="nextLine"></span>
+      </div>
+      <div class="rules" id="rules"></div>
+    </section>
+
+    <section class="card control" id="control" hidden>
+      <div class="row">
+        <h3>計時人員控制台</h3><span class="sp"></span>
+        <span class="hint">有控制連結的電腦都能操作，請勿公開控制連結</span>
+      </div>
+      <div id="ctlNotice" class="notice red" hidden></div>
+      <div id="bellCue" class="bellcue" hidden title="點一下關閉"></div>
+      <div id="nextBell" class="nextBell"></div>
+
+      <div class="row">
+        <span class="hint">計時方式：</span>
+        <div class="seg" id="countSeg">
+          <button data-count="down">⏬ 倒數計時</button>
+          <button data-count="up">⏫ 累計計時</button>
+        </div>
+        <span class="hint" id="countHint"></span>
+      </div>
+      <div class="row">
+        <button class="bigbtn primary" id="btnToggle">▶ 開始</button>
+        <button class="bigbtn" id="btnRestart" title="回到本場預定時間，並立即開始">⟲ 重新計時</button>
+        <button class="bigbtn" id="btnReset" title="回到本場預定時間，停住等待">⏹ 重設</button>
+      </div>
+      <div class="row">
+        <span class="hint" id="adjLabel">調整剩餘時間：</span>
+        <button data-adj="-60">−1 分</button>
+        <button data-adj="-30">−30 秒</button>
+        <button data-adj="30">+30 秒</button>
+        <button data-adj="60">+1 分</button>
+        <span class="sp"></span>
+        <button id="btnPrev">⏮ 上一位</button>
+        <button id="btnNext">下一位 ⏭</button>
+      </div>
+      <div class="row">
+        <span class="hint">自訂時間：</span>
+        <input id="customMin" type="number" min="0.5" step="0.5" value="10" style="width:90px"> 分鐘
+        <button id="btnSetDur">套用（停住待命）</button>
+      </div>
+
+      <div class="row">
+        <span class="hint">提示訊息（顯示在所有螢幕）：</span>
+      </div>
+      <div class="row" id="msgPresets"></div>
+      <div class="row">
+        <input id="msgInput" placeholder="自訂訊息…" style="flex:1;min-width:180px" maxlength="80">
+        <button id="btnMsg" class="primary">送出訊息</button>
+        <button id="btnMsgClear" class="danger">清除訊息</button>
+      </div>
+
+      <div class="hint">快速鍵：空白鍵＝開始／暫停　R＝重新計時　→＝下一位　←＝上一位　（點右側議程也可直接切換）</div>
+
+      <details class="links" id="shareBox">
+        <summary>分享連結與 QR code（給座長、講師電腦、其他計時人員）</summary>
+        <div id="linkBox"></div>
+      </details>
+
+      <details id="metaBox">
+        <summary>活動名稱與副標題（顯示在所有螢幕上方）</summary>
+        <div class="field" style="margin-top:10px"><label for="metaTitle">活動名稱</label><input id="metaTitle" maxlength="40"></div>
+        <div class="field"><label for="metaSub">副標題／會場<small>選填</small></label><input id="metaSub" maxlength="60"></div>
+        <div class="row"><button id="btnMetaSave" class="primary">套用</button></div>
+      </details>
+
+      <details id="rulesBox">
+        <summary>提醒規則設定（變色時間、按鈴響數或舉牌，會同步到所有螢幕）</summary>
+        <div class="hint" style="margin-top:8px">以「剩餘時間」設定，每位講者依自己的時間自動換算。剩餘分鐘填 0＝不使用該階段。</div>
+        <div class="row" style="margin-top:10px">
+          <span>提醒方式：</span>
+          <label><input type="radio" name="rmode" value="bell"> 🔔 按鈴</label>
+          <label><input type="radio" name="rmode" value="sign"> 🪧 舉牌</label>
+          <label><input type="radio" name="rmode" value="none"> 只變色、不提醒</label>
+        </div>
+        <table class="rtable mode-bell" id="rTable">
+          <tr><th>階段</th><th>剩餘時間</th><th class="c-bell">按鈴</th><th class="c-sign">舉牌文字</th></tr>
+          <tr><td><span class="sw sw1"></span>變黃色</td><td><input id="rY" type="number" min="0" max="60" step="0.5" style="width:80px"> 分鐘</td><td class="c-bell"><select id="rB1"></select></td><td class="c-sign"><input id="rS1" maxlength="20" style="width:160px"></td></tr>
+          <tr><td><span class="sw sw2"></span>變橘紅色</td><td><input id="rO" type="number" min="0" max="60" step="0.5" style="width:80px"> 分鐘</td><td class="c-bell"><select id="rB2"></select></td><td class="c-sign"><input id="rS2" maxlength="20" style="width:160px"></td></tr>
+          <tr><td><span class="sw sw3"></span>時間到（紅色閃爍）</td><td>0 分鐘</td><td class="c-bell"><select id="rB3"></select></td><td class="c-sign"><input id="rS3" maxlength="20" style="width:160px"></td></tr>
+        </table>
+        <label class="row" style="margin-top:8px"><input type="checkbox" id="rBest"> 橘紅色階段標示為「最佳結束」</label>
+        <div class="row" style="margin-top:8px">
+          <span class="hint">快速套用：</span>
+          <button data-preset="std">剩 3／剩 2 分鐘，一／兩／三響</button>
+          <button data-preset="sign">改用舉牌</button>
+          <button data-preset="none">只變色不提醒</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnRulesSave" class="primary">套用提醒規則</button>
+          <span class="hint" id="rulesHint">舉牌文字留空會自動帶入「剩 3 分鐘」等字樣。</span>
+        </div>
+      </details>
+
+      <details>
+        <summary>編輯議程（會同步到所有螢幕）</summary>
+        <div class="hint" style="margin-top:8px">每行一項：<b>時間｜題目｜講者｜分鐘</b>，用「|」分隔；也可以直接從 Excel 複製四欄貼上。</div>
+        <textarea id="agendaText" spellcheck="false"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="btnAgendaSave" class="primary">套用議程</button>
+          <button id="btnAgendaDefault">還原網頁內建議程</button>
+        </div>
+      </details>
+
+      <details id="deleteBox" hidden>
+        <summary>刪除這個場次</summary>
+        <div class="hint" style="margin:8px 0">活動結束後可以刪除，所有連結都會失效。沒刪除的場次 60 天沒使用也會自動清除。</div>
+        <div class="row">
+          <input id="delConfirm" placeholder="輸入場次代號確認" style="width:200px">
+          <button id="btnDelete" class="danger">刪除場次</button>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <section class="card agenda">
+    <h2 id="agendaHead">議程</h2>
+    <ol id="agendaList"></ol>
+  </section>
+</main>
+
+<div id="msgBanner" class="msg" hidden></div>
+<div id="toast" class="toast"></div>
+<div id="syncWarn" class="syncWarn" hidden></div>
+<div id="picker" class="picker" hidden>
+  <div class="pickBox">
+    <div class="pickHead">
+      <div><div class="pickT" id="pickTitle"></div><div class="pickS" id="pickSub"></div></div>
+      <button id="pickClose" class="ghost">✕ 關閉</button>
+    </div>
+    <div class="pickQ">這台電腦要當作：</div>
+    <div id="pickList" class="pickList"></div>
+    <div class="pickNote">選好後網址會跟著改變；也可以把該網址加入書籤，下次直接開。</div>
+    <div class="pickFoot"><span class="hint" id="pickCode"></span><span class="sp"></span><a href="./">🏠 回首頁（建立或開啟其他場次）</a></div>
+  </div>
+</div>
+
+<div id="notFound" class="home" hidden>
+  <div class="hcard notFound">
+    <h2>找不到這個場次</h2>
+    <p id="nfText">場次代號可能打錯了，或這個場次已經被刪除（超過 60 天沒使用的場次會自動清除）。</p>
+    <p><a href="./" style="color:var(--green);font-weight:700">🏠 回首頁，建立或開啟其他場次</a></p>
+  </div>
+</div>
+
+<div id="home" class="home" hidden>
+  <div class="homeBox">
+    <div class="homeT">⏱ 同步計時器</div>
+    <div class="homeS">研討會、年會、讀書會都能用：建立自己的場次，計時人員一按開始，座長、講師、會場的電腦一起倒數。<br>每個場次各自獨立，議程、時間、提醒規則互不影響。</div>
+    <div class="homeGrid">
+      <div class="homeCol">
+        <section class="hcard" id="createCard">
+          <h2>➕ 建立新場次</h2>
+          <div class="field"><label for="newTitle">活動名稱</label><input id="newTitle" maxlength="40" placeholder="例如：深耕年會 下午議程"></div>
+          <div class="field"><label for="newSub">副標題／會場<small>選填</small></label><input id="newSub" maxlength="60" placeholder="例如：B組｜多元人才培訓與全人照護教育"></div>
+          <div class="field">
+            <label for="newAgenda">議程<small>選填，之後在控制台也可以改</small></label>
+            <div class="hint">每行一項：<b>時間｜題目｜講者｜分鐘</b>；也可以直接從 Excel 複製這四欄貼上。分鐘空白＝10 分鐘。</div>
+            <textarea id="newAgenda" spellcheck="false" placeholder="13:30 | 座長開場 | 王○○ 主任 | 5&#10;13:35 | 講題一 | 李○○ 醫師 | 10&#10;13:45 | 講題二 | 陳○○ 護理長 | 10"></textarea>
+          </div>
+          <div class="row"><button id="btnCreate" class="primary bigbtn">建立場次</button><span id="createErr" class="err"></span></div>
+        </section>
+        <section class="hcard" id="createdCard" hidden>
+          <h2>✅ 場次已建立</h2>
+          <div class="row" style="margin-bottom:6px"><span id="createdTitle" style="font-weight:800;font-size:18px"></span><span class="sp"></span><span>場次代號 <span class="codeTag" id="createdCode"></span></span></div>
+          <div class="notice">請把「計時人員控制連結」存起來（例如寄給自己或加入書籤）。只有這個連結能操作計時器；遺失了只能從這台電腦的「我建立的場次」找回。</div>
+          <div id="createdShare"></div>
+          <div class="row" style="margin-top:12px"><a id="createdGo" class="primary bigbtn" style="text-decoration:none;background:var(--green);color:#fff;border-radius:12px;padding:12px 22px;font-weight:700">🎛 開啟控制台</a><button id="btnCreateAnother">再建立一個場次</button></div>
+        </section>
+      </div>
+      <div class="homeCol">
+        <section class="hcard">
+          <h2>🔎 開啟已有的場次</h2>
+          <div class="hint" style="margin-bottom:8px">輸入場次代號，或貼上別人給你的連結。</div>
+          <div class="row"><input id="openCode" placeholder="場次代號或連結" style="flex:1;min-width:160px"><button id="btnOpen" class="primary">開啟</button></div>
+          <div id="openErr" class="err" style="margin-top:6px"></div>
+        </section>
+        <section class="hcard">
+          <h2>🗂 我建立的場次<small class="hint" style="font-weight:400;margin-left:6px">只存在這台電腦的瀏覽器</small></h2>
+          <ul class="myRooms" id="myRooms"></ul>
+        </section>
+        <section class="hcard">
+          <h2>使用方式</h2>
+          <ol class="hint" style="font-size:15px;line-height:1.8;padding-left:20px;margin:0">
+            <li>填活動名稱和議程，按「建立場次」。</li>
+            <li>計時人員用<b>控制連結</b>操作：開始、暫停、換講者、送提示訊息。</li>
+            <li>座長／會場電腦、講師電腦掃 QR code 或開對應連結，只能看、不能按。</li>
+            <li>變色與按鈴提醒（預設剩 3 分鐘黃色一響、剩 2 分鐘橘紅兩響、時間到紅色三響）可在控制台調整。</li>
+          </ol>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="fsHint" class="fsHint" hidden>點一下畫面，進入全螢幕計時器<small>（之後按 Esc 可離開全螢幕；滑鼠移到最上方可看到按鈕）</small></div>
+
+<script>
+/* QR Code Generator for JavaScript 1.4.4 — Copyright (c) 2009 Kazuhiko Arase — MIT license — https://github.com/kazuhikoarase/qrcode-generator */
+var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],f={},c=function(t,r){o=function(t){for(var r=new Array(t),e=0;e<t;e+=1){r[e]=new Array(t);for(var n=0;n<t;n+=1)r[e][n]=null}return r}(i=4*e+17),l(0,0),l(i-7,0),l(0,i-7),s(),h(),d(t,r),e>=7&&v(t),null==a&&(a=p(e,n,u)),w(a,r)},l=function(t,r){for(var e=-1;e<=7;e+=1)if(!(t+e<=-1||i<=t+e))for(var n=-1;n<=7;n+=1)r+n<=-1||i<=r+n||(o[t+e][r+n]=0<=e&&e<=6&&(0==n||6==n)||0<=n&&n<=6&&(0==e||6==e)||2<=e&&e<=4&&2<=n&&n<=4)},h=function(){for(var t=8;t<i-8;t+=1)null==o[t][6]&&(o[t][6]=t%2==0);for(var r=8;r<i-8;r+=1)null==o[6][r]&&(o[6][r]=r%2==0)},s=function(){for(var t=B.getPatternPosition(e),r=0;r<t.length;r+=1)for(var n=0;n<t.length;n+=1){var i=t[r],a=t[n];if(null==o[i][a])for(var u=-2;u<=2;u+=1)for(var f=-2;f<=2;f+=1)o[i+u][a+f]=-2==u||2==u||-2==f||2==f||0==u&&0==f}},v=function(t){for(var r=B.getBCHTypeNumber(e),n=0;n<18;n+=1){var a=!t&&1==(r>>n&1);o[Math.floor(n/3)][n%3+i-8-3]=a}for(n=0;n<18;n+=1){a=!t&&1==(r>>n&1);o[n%3+i-8-3][Math.floor(n/3)]=a}},d=function(t,r){for(var e=n<<3|r,a=B.getBCHTypeInfo(e),u=0;u<15;u+=1){var f=!t&&1==(a>>u&1);u<6?o[u][8]=f:u<8?o[u+1][8]=f:o[i-15+u][8]=f}for(u=0;u<15;u+=1){f=!t&&1==(a>>u&1);u<8?o[8][i-u-1]=f:u<9?o[8][15-u-1+1]=f:o[8][15-u-1]=f}o[i-8][8]=!t},w=function(t,r){for(var e=-1,n=i-1,a=7,u=0,f=B.getMaskFunction(r),c=i-1;c>0;c-=2)for(6==c&&(c-=1);;){for(var g=0;g<2;g+=1)if(null==o[n][c-g]){var l=!1;u<t.length&&(l=1==(t[u]>>>a&1)),f(n,c-g)&&(l=!l),o[n][c-g]=l,-1==(a-=1)&&(u+=1,a=7)}if((n+=e)<0||i<=n){n-=e,e=-e;break}}},p=function(t,r,e){for(var n=A.getRSBlocks(t,r),o=b(),i=0;i<e.length;i+=1){var a=e[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var u=0;for(i=0;i<n.length;i+=1)u+=n[i].dataCount;if(o.getLengthInBits()>8*u)throw"code length overflow. ("+o.getLengthInBits()+">"+8*u+")";for(o.getLengthInBits()+4<=8*u&&o.put(0,4);o.getLengthInBits()%8!=0;)o.putBit(!1);for(;!(o.getLengthInBits()>=8*u||(o.put(236,8),o.getLengthInBits()>=8*u));)o.put(17,8);return function(t,r){for(var e=0,n=0,o=0,i=new Array(r.length),a=new Array(r.length),u=0;u<r.length;u+=1){var f=r[u].dataCount,c=r[u].totalCount-f;n=Math.max(n,f),o=Math.max(o,c),i[u]=new Array(f);for(var g=0;g<i[u].length;g+=1)i[u][g]=255&t.getBuffer()[g+e];e+=f;var l=B.getErrorCorrectPolynomial(c),h=k(i[u],l.getLength()-1).mod(l);for(a[u]=new Array(l.getLength()-1),g=0;g<a[u].length;g+=1){var s=g+h.getLength()-a[u].length;a[u][g]=s>=0?h.getAt(s):0}}var v=0;for(g=0;g<r.length;g+=1)v+=r[g].totalCount;var d=new Array(v),w=0;for(g=0;g<n;g+=1)for(u=0;u<r.length;u+=1)g<i[u].length&&(d[w]=i[u][g],w+=1);for(g=0;g<o;g+=1)for(u=0;u<r.length;u+=1)g<a[u].length&&(d[w]=a[u][g],w+=1);return d}(o,n)};f.addData=function(t,r){var e=null;switch(r=r||"Byte"){case"Numeric":e=M(t);break;case"Alphanumeric":e=x(t);break;case"Byte":e=m(t);break;case"Kanji":e=L(t);break;default:throw"mode:"+r}u.push(e),a=null},f.isDark=function(t,r){if(t<0||i<=t||r<0||i<=r)throw t+","+r;return o[t][r]},f.getModuleCount=function(){return i},f.make=function(){if(e<1){for(var t=1;t<40;t++){for(var r=A.getRSBlocks(t,n),o=b(),i=0;i<u.length;i++){var a=u[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var g=0;for(i=0;i<r.length;i++)g+=r[i].dataCount;if(o.getLengthInBits()<=8*g)break}e=t}c(!1,function(){for(var t=0,r=0,e=0;e<8;e+=1){c(!0,e);var n=B.getLostPoint(f);(0==e||t>n)&&(t=n,r=e)}return r}())},f.createTableTag=function(t,r){t=t||2;var e="";e+='<table style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: "+(r=void 0===r?4*t:r)+"px;",e+='">',e+="<tbody>";for(var n=0;n<f.getModuleCount();n+=1){e+="<tr>";for(var o=0;o<f.getModuleCount();o+=1)e+='<td style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: 0px;",e+=" width: "+t+"px;",e+=" height: "+t+"px;",e+=" background-color: ",e+=f.isDark(n,o)?"#000000":"#ffffff",e+=";",e+='"/>';e+="</tr>"}return e+="</tbody>",e+="</table>"},f.createSvgTag=function(t,r,e,n){var o={};"object"==typeof arguments[0]&&(t=(o=arguments[0]).cellSize,r=o.margin,e=o.alt,n=o.title),t=t||2,r=void 0===r?4*t:r,(e="string"==typeof e?{text:e}:e||{}).text=e.text||null,e.id=e.text?e.id||"qrcode-description":null,(n="string"==typeof n?{text:n}:n||{}).text=n.text||null,n.id=n.text?n.id||"qrcode-title":null;var i,a,u,c,g=f.getModuleCount()*t+2*r,l="";for(c="l"+t+",0 0,"+t+" -"+t+",0 0,-"+t+"z ",l+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',l+=o.scalable?"":' width="'+g+'px" height="'+g+'px"',l+=' viewBox="0 0 '+g+" "+g+'" ',l+=' preserveAspectRatio="xMinYMin meet"',l+=n.text||e.text?' role="img" aria-labelledby="'+y([n.id,e.id].join(" ").trim())+'"':"",l+=">",l+=n.text?'<title id="'+y(n.id)+'">'+y(n.text)+"</title>":"",l+=e.text?'<description id="'+y(e.id)+'">'+y(e.text)+"</description>":"",l+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',l+='<path d="',a=0;a<f.getModuleCount();a+=1)for(u=a*t+r,i=0;i<f.getModuleCount();i+=1)f.isDark(a,i)&&(l+="M"+(i*t+r)+","+u+c);return l+='" stroke="transparent" fill="black"/>',l+="</svg>"},f.createDataURL=function(t,r){t=t||2,r=void 0===r?4*t:r;var e=f.getModuleCount()*t+2*r,n=r,o=e-r;return I(e,e,function(r,e){if(n<=r&&r<o&&n<=e&&e<o){var i=Math.floor((r-n)/t),a=Math.floor((e-n)/t);return f.isDark(a,i)?0:1}return 1})},f.createImgTag=function(t,r,e){t=t||2,r=void 0===r?4*t:r;var n=f.getModuleCount()*t+2*r,o="";return o+="<img",o+=' src="',o+=f.createDataURL(t,r),o+='"',o+=' width="',o+=n,o+='"',o+=' height="',o+=n,o+='"',e&&(o+=' alt="',o+=y(e),o+='"'),o+="/>"};var y=function(t){for(var r="",e=0;e<t.length;e+=1){var n=t.charAt(e);switch(n){case"<":r+="&lt;";break;case">":r+="&gt;";break;case"&":r+="&amp;";break;case'"':r+="&quot;";break;default:r+=n}}return r};return f.createASCII=function(t,r){if((t=t||1)<2)return function(t){t=void 0===t?2:t;var r,e,n,o,i,a=1*f.getModuleCount()+2*t,u=t,c=a-t,g={"██":"█","█ ":"▀"," █":"▄","  ":" "},l={"██":"▀","█ ":"▀"," █":" ","  ":" "},h="";for(r=0;r<a;r+=2){for(n=Math.floor((r-u)/1),o=Math.floor((r+1-u)/1),e=0;e<a;e+=1)i="█",u<=e&&e<c&&u<=r&&r<c&&f.isDark(n,Math.floor((e-u)/1))&&(i=" "),u<=e&&e<c&&u<=r+1&&r+1<c&&f.isDark(o,Math.floor((e-u)/1))?i+=" ":i+="█",h+=t<1&&r+1>=c?l[i]:g[i];h+="\n"}return a%2&&t>0?h.substring(0,h.length-a-1)+Array(a+1).join("▀"):h.substring(0,h.length-1)}(r);t-=1,r=void 0===r?2*t:r;var e,n,o,i,a=f.getModuleCount()*t+2*r,u=r,c=a-r,g=Array(t+1).join("██"),l=Array(t+1).join("  "),h="",s="";for(e=0;e<a;e+=1){for(o=Math.floor((e-u)/t),s="",n=0;n<a;n+=1)i=1,u<=n&&n<c&&u<=e&&e<c&&f.isDark(o,Math.floor((n-u)/t))&&(i=0),s+=i?g:l;for(o=0;o<t;o+=1)h+=s+"\n"}return h.substring(0,h.length-1)},f.renderTo2dContext=function(t,r){r=r||2;for(var e=f.getModuleCount(),n=0;n<e;n++)for(var o=0;o<e;o++)t.fillStyle=f.isDark(n,o)?"black":"white",t.fillRect(n*r,o*r,r,r)},f};t.stringToBytes=(t.stringToBytesFuncs={default:function(t){for(var r=[],e=0;e<t.length;e+=1){var n=t.charCodeAt(e);r.push(255&n)}return r}}).default,t.createStringToBytes=function(t,r){var e=function(){for(var e=S(t),n=function(){var t=e.read();if(-1==t)throw"eof";return t},o=0,i={};;){var a=e.read();if(-1==a)break;var u=n(),f=n()<<8|n();i[String.fromCharCode(a<<8|u)]=f,o+=1}if(o!=r)throw o+" != "+r;return i}(),n="?".charCodeAt(0);return function(t){for(var r=[],o=0;o<t.length;o+=1){var i=t.charCodeAt(o);if(i<128)r.push(i);else{var a=e[t.charAt(o)];"number"==typeof a?(255&a)==a?r.push(a):(r.push(a>>>8),r.push(255&a)):r.push(n)}}return r}};var r,e,n,o,i,a=1,u=2,f=4,c=8,g={L:1,M:0,Q:3,H:2},l=0,h=1,s=2,v=3,d=4,w=5,p=6,y=7,B=(r=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],e=1335,n=7973,i=function(t){for(var r=0;0!=t;)r+=1,t>>>=1;return r},(o={}).getBCHTypeInfo=function(t){for(var r=t<<10;i(r)-i(e)>=0;)r^=e<<i(r)-i(e);return 21522^(t<<10|r)},o.getBCHTypeNumber=function(t){for(var r=t<<12;i(r)-i(n)>=0;)r^=n<<i(r)-i(n);return t<<12|r},o.getPatternPosition=function(t){return r[t-1]},o.getMaskFunction=function(t){switch(t){case l:return function(t,r){return(t+r)%2==0};case h:return function(t,r){return t%2==0};case s:return function(t,r){return r%3==0};case v:return function(t,r){return(t+r)%3==0};case d:return function(t,r){return(Math.floor(t/2)+Math.floor(r/3))%2==0};case w:return function(t,r){return t*r%2+t*r%3==0};case p:return function(t,r){return(t*r%2+t*r%3)%2==0};case y:return function(t,r){return(t*r%3+(t+r)%2)%2==0};default:throw"bad maskPattern:"+t}},o.getErrorCorrectPolynomial=function(t){for(var r=k([1],0),e=0;e<t;e+=1)r=r.multiply(k([1,C.gexp(e)],0));return r},o.getLengthInBits=function(t,r){if(1<=r&&r<10)switch(t){case a:return 10;case u:return 9;case f:case c:return 8;default:throw"mode:"+t}else if(r<27)switch(t){case a:return 12;case u:return 11;case f:return 16;case c:return 10;default:throw"mode:"+t}else{if(!(r<41))throw"type:"+r;switch(t){case a:return 14;case u:return 13;case f:return 16;case c:return 12;default:throw"mode:"+t}}},o.getLostPoint=function(t){for(var r=t.getModuleCount(),e=0,n=0;n<r;n+=1)for(var o=0;o<r;o+=1){for(var i=0,a=t.isDark(n,o),u=-1;u<=1;u+=1)if(!(n+u<0||r<=n+u))for(var f=-1;f<=1;f+=1)o+f<0||r<=o+f||0==u&&0==f||a==t.isDark(n+u,o+f)&&(i+=1);i>5&&(e+=3+i-5)}for(n=0;n<r-1;n+=1)for(o=0;o<r-1;o+=1){var c=0;t.isDark(n,o)&&(c+=1),t.isDark(n+1,o)&&(c+=1),t.isDark(n,o+1)&&(c+=1),t.isDark(n+1,o+1)&&(c+=1),0!=c&&4!=c||(e+=3)}for(n=0;n<r;n+=1)for(o=0;o<r-6;o+=1)t.isDark(n,o)&&!t.isDark(n,o+1)&&t.isDark(n,o+2)&&t.isDark(n,o+3)&&t.isDark(n,o+4)&&!t.isDark(n,o+5)&&t.isDark(n,o+6)&&(e+=40);for(o=0;o<r;o+=1)for(n=0;n<r-6;n+=1)t.isDark(n,o)&&!t.isDark(n+1,o)&&t.isDark(n+2,o)&&t.isDark(n+3,o)&&t.isDark(n+4,o)&&!t.isDark(n+5,o)&&t.isDark(n+6,o)&&(e+=40);var g=0;for(o=0;o<r;o+=1)for(n=0;n<r;n+=1)t.isDark(n,o)&&(g+=1);return e+=Math.abs(100*g/r/r-50)/5*10},o),C=function(){for(var t=new Array(256),r=new Array(256),e=0;e<8;e+=1)t[e]=1<<e;for(e=8;e<256;e+=1)t[e]=t[e-4]^t[e-5]^t[e-6]^t[e-8];for(e=0;e<255;e+=1)r[t[e]]=e;var n={glog:function(t){if(t<1)throw"glog("+t+")";return r[t]},gexp:function(r){for(;r<0;)r+=255;for(;r>=256;)r-=255;return t[r]}};return n}();function k(t,r){if(void 0===t.length)throw t.length+"/"+r;var e=function(){for(var e=0;e<t.length&&0==t[e];)e+=1;for(var n=new Array(t.length-e+r),o=0;o<t.length-e;o+=1)n[o]=t[o+e];return n}(),n={getAt:function(t){return e[t]},getLength:function(){return e.length},multiply:function(t){for(var r=new Array(n.getLength()+t.getLength()-1),e=0;e<n.getLength();e+=1)for(var o=0;o<t.getLength();o+=1)r[e+o]^=C.gexp(C.glog(n.getAt(e))+C.glog(t.getAt(o)));return k(r,0)},mod:function(t){if(n.getLength()-t.getLength()<0)return n;for(var r=C.glog(n.getAt(0))-C.glog(t.getAt(0)),e=new Array(n.getLength()),o=0;o<n.getLength();o+=1)e[o]=n.getAt(o);for(o=0;o<t.getLength();o+=1)e[o]^=C.gexp(C.glog(t.getAt(o))+r);return k(e,0).mod(t)}};return n}var A=function(){var t=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],r=function(t,r){var e={};return e.totalCount=t,e.dataCount=r,e},e={};return e.getRSBlocks=function(e,n){var o=function(r,e){switch(e){case g.L:return t[4*(r-1)+0];case g.M:return t[4*(r-1)+1];case g.Q:return t[4*(r-1)+2];case g.H:return t[4*(r-1)+3];default:return}}(e,n);if(void 0===o)throw"bad rs block @ typeNumber:"+e+"/errorCorrectionLevel:"+n;for(var i=o.length/3,a=[],u=0;u<i;u+=1)for(var f=o[3*u+0],c=o[3*u+1],l=o[3*u+2],h=0;h<f;h+=1)a.push(r(c,l));return a},e}(),b=function(){var t=[],r=0,e={getBuffer:function(){return t},getAt:function(r){var e=Math.floor(r/8);return 1==(t[e]>>>7-r%8&1)},put:function(t,r){for(var n=0;n<r;n+=1)e.putBit(1==(t>>>r-n-1&1))},getLengthInBits:function(){return r},putBit:function(e){var n=Math.floor(r/8);t.length<=n&&t.push(0),e&&(t[n]|=128>>>r%8),r+=1}};return e},M=function(t){var r=a,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+2<r.length;)t.put(o(r.substring(n,n+3)),10),n+=3;n<r.length&&(r.length-n==1?t.put(o(r.substring(n,n+1)),4):r.length-n==2&&t.put(o(r.substring(n,n+2)),7))}},o=function(t){for(var r=0,e=0;e<t.length;e+=1)r=10*r+i(t.charAt(e));return r},i=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);throw"illegal char :"+t};return n},x=function(t){var r=u,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+1<r.length;)t.put(45*o(r.charAt(n))+o(r.charAt(n+1)),11),n+=2;n<r.length&&t.put(o(r.charAt(n)),6)}},o=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);if("A"<=t&&t<="Z")return t.charCodeAt(0)-"A".charCodeAt(0)+10;switch(t){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+t}};return n},m=function(r){var e=f,n=t.stringToBytes(r),o={getMode:function(){return e},getLength:function(t){return n.length},write:function(t){for(var r=0;r<n.length;r+=1)t.put(n[r],8)}};return o},L=function(r){var e=c,n=t.stringToBytesFuncs.SJIS;if(!n)throw"sjis not supported.";!function(){var t=n("友");if(2!=t.length||38726!=(t[0]<<8|t[1]))throw"sjis not supported."}();var o=n(r),i={getMode:function(){return e},getLength:function(t){return~~(o.length/2)},write:function(t){for(var r=o,e=0;e+1<r.length;){var n=(255&r[e])<<8|255&r[e+1];if(33088<=n&&n<=40956)n-=33088;else{if(!(57408<=n&&n<=60351))throw"illegal char at "+(e+1)+"/"+n;n-=49472}n=192*(n>>>8&255)+(255&n),t.put(n,13),e+=2}if(e<r.length)throw"illegal char at "+(e+1)}};return i},D=function(){var t=[],r={writeByte:function(r){t.push(255&r)},writeShort:function(t){r.writeByte(t),r.writeByte(t>>>8)},writeBytes:function(t,e,n){e=e||0,n=n||t.length;for(var o=0;o<n;o+=1)r.writeByte(t[o+e])},writeString:function(t){for(var e=0;e<t.length;e+=1)r.writeByte(t.charCodeAt(e))},toByteArray:function(){return t},toString:function(){var r="";r+="[";for(var e=0;e<t.length;e+=1)e>0&&(r+=","),r+=t[e];return r+="]"}};return r},S=function(t){var r=t,e=0,n=0,o=0,i={read:function(){for(;o<8;){if(e>=r.length){if(0==o)return-1;throw"unexpected end of file./"+o}var t=r.charAt(e);if(e+=1,"="==t)return o=0,-1;t.match(/^\s$/)||(n=n<<6|a(t.charCodeAt(0)),o+=6)}var i=n>>>o-8&255;return o-=8,i}},a=function(t){if(65<=t&&t<=90)return t-65;if(97<=t&&t<=122)return t-97+26;if(48<=t&&t<=57)return t-48+52;if(43==t)return 62;if(47==t)return 63;throw"c:"+t};return i},I=function(t,r,e){for(var n=function(t,r){var e=t,n=r,o=new Array(t*r),i={setPixel:function(t,r,n){o[r*e+t]=n},write:function(t){t.writeString("GIF87a"),t.writeShort(e),t.writeShort(n),t.writeByte(128),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(255),t.writeByte(255),t.writeByte(255),t.writeString(","),t.writeShort(0),t.writeShort(0),t.writeShort(e),t.writeShort(n),t.writeByte(0);var r=a(2);t.writeByte(2);for(var o=0;r.length-o>255;)t.writeByte(255),t.writeBytes(r,o,255),o+=255;t.writeByte(r.length-o),t.writeBytes(r,o,r.length-o),t.writeByte(0),t.writeString(";")}},a=function(t){for(var r=1<<t,e=1+(1<<t),n=t+1,i=u(),a=0;a<r;a+=1)i.add(String.fromCharCode(a));i.add(String.fromCharCode(r)),i.add(String.fromCharCode(e));var f,c,g,l=D(),h=(f=l,c=0,g=0,{write:function(t,r){if(t>>>r!=0)throw"length over";for(;c+r>=8;)f.writeByte(255&(t<<c|g)),r-=8-c,t>>>=8-c,g=0,c=0;g|=t<<c,c+=r},flush:function(){c>0&&f.writeByte(g)}});h.write(r,n);var s=0,v=String.fromCharCode(o[s]);for(s+=1;s<o.length;){var d=String.fromCharCode(o[s]);s+=1,i.contains(v+d)?v+=d:(h.write(i.indexOf(v),n),i.size()<4095&&(i.size()==1<<n&&(n+=1),i.add(v+d)),v=d)}return h.write(i.indexOf(v),n),h.write(e,n),h.flush(),l.toByteArray()},u=function(){var t={},r=0,e={add:function(n){if(e.contains(n))throw"dup key:"+n;t[n]=r,r+=1},size:function(){return r},indexOf:function(r){return t[r]},contains:function(r){return void 0!==t[r]}};return e};return i}(t,r),o=0;o<r;o+=1)for(var i=0;i<t;i+=1)n.setPixel(i,o,e(i,o));var a=D();n.write(a);for(var u=function(){var t=0,r=0,e=0,n="",o={},i=function(t){n+=String.fromCharCode(a(63&t))},a=function(t){if(t<0);else{if(t<26)return 65+t;if(t<52)return t-26+97;if(t<62)return t-52+48;if(62==t)return 43;if(63==t)return 47}throw"n:"+t};return o.writeByte=function(n){for(t=t<<8|255&n,r+=8,e+=1;r>=6;)i(t>>>r-6),r-=6},o.flush=function(){if(r>0&&(i(t<<6-r),t=0,r=0),e%3!=0)for(var o=3-e%3,a=0;a<o;a+=1)n+="="},o.toString=function(){return n},o}(),f=a.toByteArray(),c=0;c<f.length;c+=1)u.writeByte(f[c]);return u.flush(),"data:image/gif;base64,"+u};return t}();qrcode.stringToBytesFuncs["UTF-8"]=function(t){return function(t){for(var r=[],e=0;e<t.length;e++){var n=t.charCodeAt(e);n<128?r.push(n):n<2048?r.push(192|n>>6,128|63&n):n<55296||n>=57344?r.push(224|n>>12,128|n>>6&63,128|63&n):(e++,n=65536+((1023&n)<<10|1023&t.charCodeAt(e)),r.push(240|n>>18,128|n>>12&63,128|n>>6&63,128|63&n))}return r}(t)},function(t){"function"==typeof define&&define.amd?define([],t):"object"==typeof exports&&(module.exports=t())}(function(){return qrcode});
+</script>
+<script>
+/* =====================================================================
+   設定區（只需要改這裡）
+   ===================================================================== */
+const CONFIG = {
+  siteName: '同步計時器',
+  // 舊場次（網址 room=B 這類單一大寫字母）沒有自訂名稱時顯示的標題；
+  // 新場次的名稱在首頁「建立新場次」時填寫，之後可在控制台修改
+  title: '深耕年會　下午議程',
+  subtitle: 'B組｜多元人才培訓與全人照護教育',
+
+  // 貼上 Google Apps Script「網頁應用程式」網址（/exec 結尾）。
+  // 留空 = 單機模式：只有同一台電腦、同一個瀏覽器的不同視窗會同步（方便先測試）。
+  GAS_URL: 'https://script.google.com/macros/s/AKfycbx2Han2oiQNp6b_lkSC6QJu9Jxx0FrbwNCHFQ-KMIbEcej-atPaiR9j_a0co4D0ZH7z/exec',
+
+  // 提醒規則的「預設值」（控制台「提醒規則設定」可隨時修改並同步到所有螢幕）
+  // 以剩餘秒數計；10 分鐘場次＝第 7 分鐘黃、第 8 分鐘橘紅、講滿 10 分鐘紅
+  yellowAt: 180,          // 剩 3 分鐘：變黃色
+  orangeAt: 120,          // 剩 2 分鐘：變橘紅色（最佳結束）
+  remindMode: 'bell',     // 'bell' 按鈴（一／兩／三響）、'sign' 舉牌、'none' 只變色不提醒
+  countMode: 'down',      // 'down' 倒數計時、'up' 累計計時（控制台可切換，同步到所有螢幕）
+  pollMs: 1000,           // 每幾毫秒向後台同步一次
+
+  msgPresets: ['剩 3 分鐘', '剩 2 分鐘，請準備結束', '時間到，謝謝', '進入 Q&A', '休息時間'],
+
+  // 舊場次的內建議程（新場次的議程在建立時填寫，或在控制台編輯）
+  agenda: {
+    B: [
+      { time: '13:30', title: '座長開場',           who: '座長',   min: 5  },
+      { time: '13:35', title: '講題 1（待填）',     who: '講者 1', min: 10 },
+      { time: '13:45', title: '講題 2（待填）',     who: '講者 2', min: 10 },
+      { time: '13:55', title: '講題 3（待填）',     who: '講者 3', min: 10 },
+      { time: '14:05', title: '講題 4（待填）',     who: '講者 4', min: 10 },
+      { time: '14:15', title: '講題 5（待填）',     who: '講者 5', min: 10 },
+      { time: '14:25', title: '講題 6（待填）',     who: '講者 6', min: 10 },
+      { time: '14:35', title: '中場休息',           who: '',       min: 15 },
+      { time: '14:50', title: '講題 7（待填）',     who: '講者 7', min: 10 },
+      { time: '15:00', title: '講題 8（待填）',     who: '講者 8', min: 10 },
+      { time: '15:10', title: '講題 9（待填）',     who: '講者 9', min: 10 },
+      { time: '15:20', title: '講題 10（待填）',    who: '講者 10', min: 10 },
+      { time: '15:30', title: '講題 11（待填）',    who: '講者 11', min: 10 },
+      { time: '15:40', title: '講題 12（待填）',    who: '講者 12', min: 10 },
+      { time: '15:50', title: '綜合討論與座長總結', who: '座長',   min: 15 },
+    ],
+  },
+};
+
+/* =====================================================================
+   計時邏輯（與 Code.gs 相同，修改時兩邊一起改）
+   ===================================================================== */
+function clampSec(v){ v = Math.round(Number(v) || 600); return Math.min(6*3600, Math.max(1, v)); }
+function cleanAgenda(a){
+  if (!Array.isArray(a) || !a.length) return null;
+  return a.slice(0, 60).map(function(it){
+    return { time: String(it.time||'').slice(0,20), title: String(it.title||'').slice(0,80),
+             who: String(it.who||'').slice(0,60), min: Math.min(600, Math.max(0, Number(it.min)||0)) };
+  });
+}
+function cleanMeta(m){
+  if (!m || typeof m !== 'object') return null;
+  var title = String(m.title || '').trim().slice(0, 40);
+  return title ? { title: title, subtitle: String(m.subtitle || '').trim().slice(0, 60) } : null;
+}
+function cleanRules(r){
+  if (!r || typeof r !== 'object') return null;
+  var sec = function(v){ v = Math.round(Number(v) || 0); return Math.min(3600, Math.max(0, v)); };
+  return {
+    yellowAt: sec(r.yellowAt), orangeAt: sec(r.orangeAt),
+    mode: ['bell', 'sign', 'none'].indexOf(r.mode) >= 0 ? r.mode : 'bell',
+    bells: [0, 1, 2].map(function(i){ return Math.min(9, Math.max(0, Math.round(Number((r.bells || [])[i]) || 0))); }),
+    signs: [0, 1, 2].map(function(i){ return String((r.signs || [])[i] || '').slice(0, 20); }),
+    best: r.best !== false,
+    count: r.count === 'up' ? 'up' : 'down'
+  };
+}
+function applyCmd(s, c, now){
+  s = JSON.parse(JSON.stringify(s));
+  if (!s.rev && Number(c.initSec) > 0) { s.dur = s.left = clampSec(c.initSec); }
+  var rem = s.status === 'running' ? (s.endAt - now) / 1000 : s.left;
+  switch (c.cmd) {
+    case 'start':   if (s.status !== 'running') { s.endAt = now + s.left*1000; s.status = 'running'; } break;
+    case 'pause':   if (s.status === 'running') { s.left = rem; s.status = 'paused'; } break;
+    case 'reset':   s.status = 'idle'; s.left = s.dur; s.endAt = 0; break;
+    case 'restart': s.status = 'running'; s.left = s.dur; s.endAt = now + s.dur*1000; break;
+    case 'adjust': {
+      var d = Number(c.sec) || 0;
+      if (s.status === 'running') s.endAt += d*1000; else s.left += d;
+      s.dur = Math.max(1, s.dur + d);
+      break;
+    }
+    case 'goto':    s.idx = Math.max(0, Math.floor(Number(c.idx)||0)); s.dur = s.left = clampSec(c.sec); s.status = 'idle'; s.endAt = 0; break;
+    case 'setdur':  s.dur = s.left = clampSec(c.sec); s.status = 'idle'; s.endAt = 0; break;
+    case 'msg':     s.msg = String(c.text||'').slice(0,80); s.msgAt = now; break;
+    case 'agenda':  s.agenda = cleanAgenda(c.agenda); if (s.agenda && s.idx >= s.agenda.length) s.idx = s.agenda.length - 1; break;
+    case 'rules':   s.rules = cleanRules(c.rules); break;
+    case 'meta':    s.meta = cleanMeta(c.meta); break;
+    default: return s;
+  }
+  s.rev = (s.rev||0) + 1; s.updatedAt = now;
+  return s;
+}
+
+/* =====================================================================
+   頁面狀態
+   ===================================================================== */
+const Q = new URLSearchParams(location.search);
+const ROOM_RAW = (Q.get('room') || '').replace(/[^\w-]/g,'').slice(0,20);
+const HOME = !ROOM_RAW;                          // 網址沒有場次代號 → 首頁（建立／開啟場次）
+const ROOM = ROOM_RAW || 'B';
+const LEGACY = /^[A-Z]$/.test(ROOM);              // 舊場次（A、B…）：不需控制金鑰
+const MODE = Q.get('mode') === 'control' ? 'control' : 'display';
+const VIEW = ['speaker', 'timer'].includes(Q.get('view')) ? 'speaker' : 'full';   // speaker＝講師電腦：只顯示計時器
+const PICK = !HOME && !Q.get('mode') && !Q.get('view');   // 網址沒指定模式 → 先顯示模式選單
+const LOCAL = !CONFIG.GAS_URL;
+const LS_STATE = 'syncTimer_state_' + ROOM;
+const LS_KEY = 'syncTimer_key_' + ROOM;
+const LS_ROOMS = 'syncTimer_myRooms';
+const BASE = location.origin + location.pathname;
+
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+const URL_KEY = (Q.get('key') || '').replace(/[^\w]/g, '').slice(0, 40);
+let KEY = LEGACY ? '' : (URL_KEY || lsGet(LS_KEY) || '');
+if (URL_KEY && !LEGACY) lsSet(LS_KEY, URL_KEY);
+let KEY_OK = (LEGACY || LOCAL) ? true : null;     // null＝還不知道；false＝這個連結沒有控制權限
+let BACKEND_VER = 0, NOT_FOUND = false;
+
+let S = null;            // 目前狀態
+let offset = 0;          // 伺服器時間 − 本機時間（毫秒）
+let samples = [];
+let epoch = 0;           // 每送出一次指令 +1，用來丟棄過期的輪詢結果
+let pending = 0;
+let lastOk = 0, connErr = false;
+let prevRem = null, prevRev = -1;
+let soundOn = false, audioCtx = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const serverNow = () => Date.now() + offset;
+
+function defaultAgenda(){ return (LEGACY && CONFIG.agenda[ROOM]) || []; }
+function meta(){
+  const m = S && S.meta;
+  if (m && m.title) return m;
+  if (LEGACY) return ROOM === 'B' ? { title: CONFIG.title, subtitle: CONFIG.subtitle } : { title: CONFIG.siteName, subtitle: '會場 ' + ROOM };
+  return { title: CONFIG.siteName, subtitle: '' };
+}
+function canControl(){ return LOCAL || LEGACY || KEY_OK === true; }
+function agenda(){ return (S && Array.isArray(S.agenda) && S.agenda.length) ? S.agenda : defaultAgenda(); }
+function itemSec(i){ const it = agenda()[i]; const m = it ? Number(it.min) : 0; return clampSec((m > 0 ? m : 10) * 60); }
+function blankState(){ return { rev:0, idx:0, dur:600, status:'idle', left:600, endAt:0, msg:'', msgAt:0, agenda:null }; }
+function normalize(s){
+  s = Object.assign(blankState(), s || {});
+  if (!s.rev) { const tmp = S; S = s; s.dur = s.left = itemSec(s.idx || 0); S = tmp; }
+  return s;
+}
+function remaining(){
+  if (!S) return 0;
+  return S.status === 'running' ? (S.endAt - serverNow()) / 1000 : S.left;
+}
+
+/* ---------- 時間格式 ---------- */
+function fmt(sec){
+  sec = Math.max(0, sec);
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(s).padStart(2,'0');
+}
+function fmtRem(rem){
+  if (rem > 0) return fmt(Math.ceil(rem - 1e-6));
+  return '+' + fmt(Math.floor(-rem));
+}
+
+/* =====================================================================
+   同步：單機模式（localStorage）或 Apps Script 後台
+   ===================================================================== */
+function localRead(){ try { return JSON.parse(localStorage.getItem(LS_STATE)); } catch(e){ return null; } }
+function localWrite(s){ try { localStorage.setItem(LS_STATE, JSON.stringify(s)); } catch(e){} }
+
+function addSample(srvNow, t0, t1){
+  if (!srvNow) return;
+  samples.push({ rtt: t1 - t0, off: srvNow - (t0 + t1) / 2 });
+  if (samples.length > 12) samples.shift();
+  offset = samples.reduce((a, b) => b.rtt < a.rtt ? b : a).off;   // 取來回最快的一次
+}
+
+function accept(raw){
+  const s = normalize(raw);
+  const agendaChanged = !S || JSON.stringify(S.agenda) !== JSON.stringify(s.agenda) || S.idx !== s.idx;
+  const rulesChanged = !S || JSON.stringify(S.rules) !== JSON.stringify(s.rules);
+  const metaChanged = !S || JSON.stringify(S.meta) !== JSON.stringify(s.meta);
+  S = s;
+  if (metaChanged) renderMeta();
+  if (agendaChanged) renderAgenda();
+  if (rulesChanged && MODE === 'control') fillRulesForm();
+  renderState();
+}
+
+let polling = false;
+async function poll(){
+  if (LOCAL) { accept(localRead()); lastOk = Date.now(); return; }
+  if (polling || pending) return;
+  polling = true;
+  const myEpoch = epoch, t0 = Date.now();
+  try {
+    const keyQ = (MODE === 'control' && KEY && !LEGACY) ? '&key=' + encodeURIComponent(KEY) : '';
+    const r = await fetch(CONFIG.GAS_URL + '?room=' + encodeURIComponent(ROOM) + keyQ + '&t=' + t0, { cache: 'no-store' });
+    const j = await r.json();
+    const t1 = Date.now();
+    addSample(j.now, t0, t1);
+    BACKEND_VER = j.ver || 1;
+    if (j.exists === false || (!LEGACY && BACKEND_VER < 3)) { showNotFound(BACKEND_VER < 3); return; }
+    if (!LEGACY) KEY_OK = !!j.keyOk;
+    if (myEpoch === epoch && !pending) accept(j.state);
+    updateCtlNotice();
+    lastOk = Date.now(); connErr = false;
+  } catch (e) {
+    connErr = true;
+  } finally {
+    polling = false;
+  }
+}
+function pollLoop(){
+  poll().finally(() => { if (!NOT_FOUND) setTimeout(pollLoop, document.hidden ? 4000 : (LOCAL ? 500 : CONFIG.pollMs)); });
+}
+
+async function send(c){
+  if (!S) return;
+  if (!canControl()) { toast('這個連結沒有控制權限'); return; }
+  c.initSec = itemSec(S.idx || 0);
+  epoch++;
+  if (LOCAL) {
+    const cur = normalize(localRead() || S);
+    const ns = applyCmd(cur, c, Date.now());
+    localWrite(ns); accept(ns);
+    return;
+  }
+  // 先在本機立即反應，再以後台結果為準
+  accept(applyCmd(S, c, serverNow()));
+  pending++;
+  try {
+    const r = await fetch(CONFIG.GAS_URL, { method: 'POST', body: JSON.stringify({ room: ROOM, key: KEY, c }) });
+    const j = await r.json();
+    if (j.error === 'notfound') { showNotFound(); return; }
+    if (j.error === 'forbidden') { KEY_OK = false; updateCtlNotice(); toast('這個連結沒有控制權限，操作沒有送出'); }
+    else if (!j.ok) toast('後台錯誤：' + (j.error || '未知'));
+    if (j.state) { S = null; accept(j.state); }
+    lastOk = Date.now(); connErr = false;
+  } catch (e) {
+    connErr = true; toast('送出失敗（網路中斷？）請再按一次');
+  } finally {
+    pending--; epoch++;
+  }
+}
+window.addEventListener('storage', e => { if (LOCAL && e.key === LS_STATE) accept(localRead()); });
+
+/* =====================================================================
+   畫面
+   ===================================================================== */
+function renderAgenda(){
+  const a = agenda(), idx = S ? S.idx : 0;
+  $('agendaList').innerHTML = a.map((it, i) =>
+    `<li data-i="${i}" class="${i === idx ? 'cur' : (i < idx ? 'done' : '')}">
+       <span class="t num">${esc(it.time)}</span>
+       <span class="ti">${esc(it.title)}${it.who ? `<small>${esc(it.who)}</small>` : ''}</span>
+       <span class="m">${Number(it.min) ? esc(it.min) + ' 分' : ''}</span>
+     </li>`).join('');
+  const cur = a[idx] || {};
+  $('curTitle').textContent = cur.title || '—';
+  $('curWho').textContent = cur.who || '';
+  const nx = a[idx + 1];
+  $('nextLine').textContent = nx ? '下一項：' + nx.title + (nx.who ? '／' + nx.who : '') : '（最後一項）';
+  if (MODE === 'control' && document.activeElement !== $('agendaText')) $('agendaText').value = agendaToText(a);
+  const curLi = $('agendaList').querySelector('li.cur');
+  if (curLi && VIEW !== 'speaker') curLi.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function renderState(){
+  if (!S) return;
+  const t = $('btnToggle');
+  if (t) t.textContent = S.status === 'running' ? '⏸ 暫停' : (S.status === 'paused' ? '▶ 繼續' : '▶ 開始');
+  if (MODE === 'control') {
+    const c = R().count;
+    document.querySelectorAll('#countSeg [data-count]').forEach(b => b.classList.toggle('on', b.dataset.count === c));
+    $('adjLabel').textContent = c === 'up' ? '調整預定時間：' : '調整剩餘時間：';
+  }
+  const banner = $('msgBanner');
+  if (S.msg) { banner.textContent = S.msg; banner.hidden = false; } else banner.hidden = true;
+  tick();
+}
+
+function tick(){
+  $('clock').textContent = new Date(serverNow()).toLocaleTimeString('zh-TW', { hour12: false });
+  let warn = '';
+  if (LOCAL) { $('conn').textContent = '● 單機模式'; $('conn').className = 'conn'; warn = '⚠ 單機模式：沒有連到後台，不會和其他電腦同步（請按 Ctrl+F5 重新整理）'; }
+  else if (connErr && Date.now() - lastOk > 4000) { $('conn').textContent = '● 連線中斷，重試中…'; $('conn').className = 'conn bad'; warn = '⚠ 連不到同步後台，重試中…（請檢查網路是否可連 script.google.com）'; }
+  else if (lastOk) { $('conn').textContent = '● 已同步'; $('conn').className = 'conn'; }
+  if ($('syncWarn').textContent !== warn) { $('syncWarn').textContent = warn; $('syncWarn').hidden = !warn; }
+  if (!S) return;
+
+  const rem = remaining();
+  const up = R().count === 'up';
+  const txt = up ? fmt(Math.floor(Math.max(0, S.dur - rem) + 1e-6)) : fmtRem(rem);
+  if ($('digits').textContent !== txt) $('digits').textContent = txt;
+
+  let st = 'ok';
+  st = ['ok', 'warn', 'hurry', 'over'][stageOf(rem, R())];
+  const card = $('timerCard');
+  card.className = 'card timer st-' + st + (S.status !== 'running' ? ' st-paused' : '');
+  const pct = S.dur > 0 ? Math.min(100, Math.max(0, (1 - Math.max(rem, 0) / S.dur) * 100)) : 0;
+  $('barFill').style.width = pct.toFixed(1) + '%';
+
+  const pill = S.status === 'running' ? (rem <= 0 ? '已超時' : '計時中') : (S.status === 'paused' ? '已暫停' : '待命');
+  $('pill').textContent = pill;
+  $('statusText').textContent = up
+    ? '累計計時・預定 ' + fmt(Math.round(S.dur)) + (rem > 0 ? '（剩 ' + fmtRem(rem) + '）' : '（超時 ' + fmtRem(rem).slice(1) + '）')
+    : '倒數計時・預定 ' + fmt(Math.round(S.dur));
+  document.title = txt + '｜' + meta().title.replace(/\s+/g, ' ');
+  if (VIEW === 'speaker') renderRules(rem); else renderZones();
+  if (MODE === 'control') renderNextBell(rem);
+
+  // 提醒：依「提醒規則」在剩餘時間到點時按鈴／舉牌（只在倒數自然經過時觸發）
+  if (S.status === 'running' && prevRem !== null && prevRev === S.rev) {
+    const r = R();
+    if (r.yellowAt > 0 && prevRem > r.yellowAt && rem <= r.yellowAt) remind(1);
+    if (r.orangeAt > 0 && prevRem > r.orangeAt && rem <= r.orangeAt) remind(2);
+    if (prevRem > 0 && rem <= 0) remind(3);
+  }
+  prevRem = rem; prevRev = S.rev;
+}
+
+/* ---------- 提醒規則（控制台可設定，存在後台，同步到所有螢幕） ---------- */
+const CNT = ['', '一', '兩', '三', '四', '五', '六', '七', '八', '九'];
+const STAGE_NAME = ['', '黃色', '橘紅色', '紅色・時間到'];
+function R(){
+  const r = (S && S.rules) || {};
+  const num = (v, d) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(0, Math.round(Number(v))) : d;
+  return {
+    yellowAt: num(r.yellowAt, CONFIG.yellowAt),
+    orangeAt: num(r.orangeAt, CONFIG.orangeAt),
+    mode: ['bell', 'sign', 'none'].includes(r.mode) ? r.mode : (CONFIG.remindMode || 'bell'),
+    bells: [0, 1, 2].map(i => Array.isArray(r.bells) ? Math.min(9, Math.max(0, Math.round(Number(r.bells[i]) || 0))) : [1, 2, 3][i]),
+    signs: [0, 1, 2].map(i => Array.isArray(r.signs) ? String(r.signs[i] || '') : ''),
+    best: r.best !== false,
+    count: r.count === 'up' || r.count === 'down' ? r.count : (CONFIG.countMode === 'up' ? 'up' : 'down'),
+  };
+}
+function stageOf(rem, r){ return rem <= 0 ? 3 : (r.orangeAt > 0 && rem <= r.orangeAt) ? 2 : (r.yellowAt > 0 && rem <= r.yellowAt) ? 1 : 0; }
+function leftText(sec){ sec = Math.round(sec); if (sec % 60 === 0) return sec / 60 + ' 分鐘'; return sec < 60 ? sec + ' 秒' : Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒'; }
+function signText(n, r){ return r.signs[n - 1] || (n === 3 ? '時間到' : '剩 ' + leftText(n === 1 ? r.yellowAt : r.orangeAt)); }
+function actText(n, r){
+  if (r.mode === 'bell') { const c = r.bells[n - 1]; return c ? '🔔 ' + (CNT[c] || c) + '響' : ''; }
+  if (r.mode === 'sign') return '🪧 舉牌「' + signText(n, r) + '」';
+  return '';
+}
+function bellPoints(dur, r){
+  r = r || R();
+  const pts = [];
+  if (r.yellowAt > 0 && dur > r.yellowAt) pts.push({ n: 1, at: dur - r.yellowAt });
+  if (r.orangeAt > 0 && dur > r.orangeAt) pts.push({ n: 2, at: dur - r.orangeAt, best: r.best });
+  pts.push({ n: 3, at: dur });
+  pts.forEach(p => { p.act = actText(p.n, r); p.color = STAGE_NAME[p.n]; });
+  return pts;
+}
+
+/* ---------- 計時長條：預先標出顏色分段與提醒點 ---------- */
+let zonesKey = '';
+function renderZones(){
+  const dur = Math.round(S.dur), r = R();
+  const key = dur + JSON.stringify(r);
+  if (key === zonesKey) return;
+  zonesKey = key;
+  const pct = s => Math.min(100, Math.max(0, s / dur * 100)).toFixed(2);
+  const y = r.yellowAt > 0 && dur > r.yellowAt ? pct(dur - r.yellowAt) : null;
+  const o = r.orangeAt > 0 && dur > r.orangeAt ? pct(dur - r.orangeAt) : null;
+  const G = '#dcefe1', Y = '#f9e3a6', O = '#f8c4a8';
+  let grad;
+  if (y !== null && o !== null) grad = `${G} 0 ${y}%,${Y} ${y}% ${o}%,${O} ${o}% 100%`;
+  else if (y !== null) grad = `${G} 0 ${y}%,${Y} ${y}% 100%`;
+  else if (o !== null) grad = `${G} 0 ${o}%,${O} ${o}% 100%`;
+  else grad = `${G} 0 100%,${G} 100% 100%`;
+  $('bar').style.background = `linear-gradient(90deg,${grad})`;
+  const short = n => r.mode === 'bell' ? (r.bells[n - 1] ? '🔔' + CNT[r.bells[n - 1]] + '響' : STAGE_NAME[n].replace('・時間到', '')) : r.mode === 'sign' ? '🪧舉牌' : STAGE_NAME[n].replace('・時間到', '');
+  let prev = -100, low = false;
+  $('ticks').innerHTML = bellPoints(dur, r).map(p => {
+    const x = Number(pct(p.at)), lower = x - prev < 14 && !low;
+    low = lower; prev = x;
+    return `<span class="k${p.n}${lower ? ' low' : ''}" style="left:${x}%"><i></i><b>${fmt(p.at)}</b>${esc(short(p.n))}${p.best ? '<em>最佳結束</em>' : ''}</span>`;
+  }).join('');
+  $('ticks').classList.toggle('two', $('ticks').querySelector('.low') !== null);
+}
+function renderNextBell(rem){
+  const el = $('nextBell'), dur = Math.round(S.dur), r = R();
+  const nx = bellPoints(dur, r).find(p => rem > dur - p.at);
+  if (!nx) { el.innerHTML = '已超時，請提醒講者結束'; el.className = 'nextBell'; return; }
+  const left = rem - (dur - nx.at);
+  const what = nx.act ? esc(nx.act) : '變' + nx.color.replace('紅色・時間到', '紅色');
+  el.innerHTML = `下一個提醒點：<b>${fmtAt(nx.at)}　${what}</b>　還有 <b>${fmt(Math.ceil(left))}</b>` + (S.status !== 'running' ? '（尚未計時）' : '');
+  el.className = 'nextBell' + (S.status === 'running' && left <= 10 && nx.act ? ' soon' : '');
+}
+
+/* ---------- 講師畫面的提醒規則說明（依本場預定時間自動換算） ---------- */
+function fmtAt(sec){
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return '第 ' + m + ' 分鐘' + (s ? ' ' + s + ' 秒' : '');
+}
+let rulesKey = '';
+function renderRules(rem){
+  const dur = Math.round(S.dur), r = R();
+  const stage = stageOf(rem, r);
+  const key = dur + '|' + stage + JSON.stringify(r);
+  if (key === rulesKey) return;
+  rulesKey = key;
+  const items = bellPoints(dur, r);
+  const best = items.find(i => i.best);
+  $('rules').innerHTML =
+    `<div class="rhead">全程 ${fmt(dur).replace(/:00$/, '')}${dur % 60 ? '' : ' 分鐘'}${best ? '　｜　<b>最佳結束：' + fmtAt(best.at) + '</b>' : ''}</div>
+     <div class="rrow">${items.map(i =>
+       `<div class="r r${i.n}${stage === i.n ? ' on' : (stage > i.n ? ' past' : '')}">
+          <b><span class="dot"></span>${fmtAt(i.at)}${i.best ? '<span class="best">最佳結束</span>' : ''}</b>
+          ${i.color}${i.act ? '<br>' + esc(i.act) : ''}
+        </div>`).join('')}</div>`;
+}
+
+/* ---------- 到點提醒：控制台顯示「請按鈴 N 響」或「請舉牌」，有開提示音的電腦同時響 ---------- */
+function remind(n){
+  const r = R();
+  if (r.mode === 'none') return;
+  let text;
+  if (r.mode === 'bell') { const c = r.bells[n - 1]; if (!c) return; ding(c); text = '🔔 請按鈴 ' + (CNT[c] || c) + ' 響'; }
+  else { ding(1); text = '🪧 請舉牌「' + signText(n, r) + '」'; }
+  if (MODE !== 'control') return;
+  const c = $('bellCue');
+  c.textContent = text;
+  c.className = 'bellcue b' + n; c.hidden = false;
+  clearTimeout(remind._t); remind._t = setTimeout(() => c.hidden = true, 10000);
+}
+
+/* ---------- 提示音 ---------- */
+function ding(n){
+  if (!soundOn || !audioCtx) return;
+  for (let i = 0; i < n; i++) {
+    const t = audioCtx.currentTime + i * 0.55;
+    [[880, .5], [1760, .12]].forEach(([f, v]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 1.4);
+    });
+  }
+}
+$('btnSound').onclick = () => {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  audioCtx.resume();
+  soundOn = !soundOn;
+  $('btnSound').textContent = soundOn ? '🔔 提示音開' : '🔕 提示音關';
+  if (soundOn) ding(1);
+};
+$('btnFs').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.();
+};
+
+function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
+
+/* =====================================================================
+   控制台
+   ===================================================================== */
+function agendaToText(a){ return a.map(it => [it.time, it.title, it.who, it.min].join(' | ')).join('\n'); }
+function textToAgenda(txt){
+  return txt.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+    const f = (l.includes('\t') ? l.split('\t') : l.split(/[|｜]/)).map(x => x.trim());
+    let min = Number(f[3]); if (!(min >= 0)) min = 10;
+    return { time: f[0] || '', title: f[1] || '', who: f[2] || '', min };
+  });
+}
+function go(i){
+  const a = agenda(); if (!a.length) return;
+  i = Math.max(0, Math.min(a.length - 1, i));
+  send({ cmd: 'goto', idx: i, sec: itemSec(i) });
+}
+
+/* ---------- 控制台：提醒規則表單 ---------- */
+const PRESET_STD = { yellowAt: 180, orangeAt: 120, mode: 'bell', bells: [1, 2, 3], signs: ['', '', ''], best: true };
+function fillRulesForm(force, r){
+  const box = $('rulesBox');
+  if (!box || (!force && box.contains(document.activeElement))) return;
+  r = r || R();
+  document.querySelectorAll('input[name=rmode]').forEach(x => x.checked = x.value === r.mode);
+  $('rY').value = r.yellowAt / 60; $('rO').value = r.orangeAt / 60;
+  [1, 2, 3].forEach(i => { $('rB' + i).value = String(r.bells[i - 1]); $('rS' + i).value = r.signs[i - 1]; });
+  $('rBest').checked = r.best;
+  updateRulesForm();
+}
+function readRulesForm(){
+  const mode = (document.querySelector('input[name=rmode]:checked') || {}).value || 'bell';
+  let y = Math.round((Number($('rY').value) || 0) * 60), o = Math.round((Number($('rO').value) || 0) * 60);
+  let swapped = false;
+  if (y > 0 && o > 0 && o > y) { [y, o] = [o, y]; swapped = true; }
+  return { swapped, rules: { yellowAt: y, orangeAt: o, mode,
+    bells: [1, 2, 3].map(i => Number($('rB' + i).value) || 0),
+    signs: [1, 2, 3].map(i => $('rS' + i).value.trim()),
+    best: $('rBest').checked, count: R().count } };
+}
+function updateRulesForm(){
+  const { rules } = readRulesForm();
+  $('rTable').className = 'rtable mode-' + rules.mode;
+  const blank = Object.assign({}, rules, { signs: ['', '', ''] });
+  $('rS1').placeholder = rules.yellowAt > 0 ? signText(1, blank) : '（不使用）';
+  $('rS2').placeholder = rules.orangeAt > 0 ? signText(2, blank) : '（不使用）';
+  $('rS3').placeholder = '時間到';
+}
+function saveRules(rules, msg){
+  send({ cmd: 'rules', rules }).then(() => {
+    const hint = $('rulesHint');
+    const saved = LOCAL || (S && S.rules && JSON.stringify(cleanRules(S.rules)) === JSON.stringify(cleanRules(rules)));
+    $('countHint').innerHTML = saved ? '' : '<b style="color:var(--red)">⚠ 沒有存起來：Apps Script 後台需更新為新版 Code.gs（見提醒規則設定）</b>';
+    if (!saved) {
+      hint.innerHTML = '<b style="color:var(--red)">⚠ 規則沒有存起來：Apps Script 上的後台還是舊版。請把新的 Code.gs 貼進 Apps Script，並用「管理部署作業 → 編輯 → 新版本」重新部署後再按一次。</b>';
+      toast('規則沒有存起來：後台還是舊版');
+    } else {
+      hint.innerHTML = '<span style="color:var(--green)">✓ 已套用並同步到所有螢幕</span>';
+      toast(msg || '提醒規則已同步到所有螢幕');
+    }
+    fillRulesForm(true);
+  });
+}
+function setupRulesForm(){
+  const opts = ['不響'].concat([1, 2, 3, 4, 5].map(n => CNT[n] + '響'));
+  [1, 2, 3].forEach(i => { $('rB' + i).innerHTML = opts.map((o, n) => `<option value="${n}">${o}</option>`).join(''); });
+  $('rulesBox').addEventListener('input', updateRulesForm);
+  $('rulesBox').addEventListener('change', updateRulesForm);
+  $('btnRulesSave').onclick = () => {
+    const { rules, swapped } = readRulesForm();
+    saveRules(rules, swapped ? '已套用（黃色要比橘紅色早出現，兩個時間已自動對調）' : null);
+  };
+  document.querySelectorAll('#countSeg [data-count]').forEach(b => b.onclick = () => {
+    if (R().count === b.dataset.count) return;
+    saveRules(Object.assign({}, R(), { count: b.dataset.count }), b.dataset.count === 'up' ? '已切換為累計計時（所有螢幕同步）' : '已切換為倒數計時（所有螢幕同步）');
+  });
+  document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
+    const cur = readRulesForm().rules;
+    const r = b.dataset.preset === 'std' ? Object.assign({}, PRESET_STD, { count: R().count })
+      : Object.assign({}, cur, { mode: b.dataset.preset });
+    fillRulesForm(true, r);
+    saveRules(r, '已套用：' + b.textContent);
+  });
+  fillRulesForm(true);
+}
+
+function setupControl(){
+  setupRulesForm();
+  document.body.classList.add('ctl');
+  $('control').hidden = false;
+  $('btnToggle').onclick = () => send({ cmd: S.status === 'running' ? 'pause' : 'start' });
+  $('btnRestart').onclick = () => send({ cmd: 'restart' });
+  $('btnReset').onclick = () => send({ cmd: 'reset' });
+  document.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => send({ cmd: 'adjust', sec: Number(b.dataset.adj) }));
+  $('btnPrev').onclick = () => go(S.idx - 1);
+  $('btnNext').onclick = () => go(S.idx + 1);
+  $('btnSetDur').onclick = () => { const m = Number($('customMin').value); if (m > 0) send({ cmd: 'setdur', sec: m * 60 }); };
+  $('agendaList').onclick = e => { const li = e.target.closest('li[data-i]'); if (li) go(Number(li.dataset.i)); };
+
+  $('msgPresets').innerHTML = CONFIG.msgPresets.map(m => `<button data-msg="${esc(m)}">${esc(m)}</button>`).join('');
+  $('msgPresets').onclick = e => { const b = e.target.closest('[data-msg]'); if (b) send({ cmd: 'msg', text: b.dataset.msg }); };
+  $('btnMsg').onclick = () => { const v = $('msgInput').value.trim(); if (v) send({ cmd: 'msg', text: v }); };
+  $('btnMsgClear').onclick = () => send({ cmd: 'msg', text: '' });
+
+  $('bellCue').onclick = () => $('bellCue').hidden = true;
+  $('btnAgendaSave').onclick = () => {
+    const a = textToAgenda($('agendaText').value);
+    if (!a.length) return toast('議程是空的');
+    send({ cmd: 'agenda', agenda: a }).then(() => toast('議程已同步'));
+  };
+  $('btnAgendaDefault').onclick = () => { send({ cmd: 'agenda', agenda: null }); $('agendaText').value = agendaToText(defaultAgenda()); };
+
+  $('shareBox').addEventListener('toggle', () => { if ($('shareBox').open) renderShare($('linkBox'), ROOM, KEY, meta()); });
+  $('btnAgendaDefault').hidden = !defaultAgenda().length;
+
+  $('btnMetaSave').onclick = () => {
+    const title = $('metaTitle').value.trim();
+    if (!title) return toast('請填活動名稱');
+    send({ cmd: 'meta', meta: { title, subtitle: $('metaSub').value.trim() } }).then(() => toast('活動名稱已同步到所有螢幕'));
+  };
+
+  $('deleteBox').hidden = LEGACY || LOCAL;
+  $('btnDelete').onclick = async () => {
+    if ($('delConfirm').value.trim() !== ROOM) return toast('請輸入場次代號「' + ROOM + '」確認');
+    try {
+      const r = await fetch(CONFIG.GAS_URL, { method: 'POST', body: JSON.stringify({ room: ROOM, key: KEY, c: { cmd: 'delete' } }) });
+      const j = await r.json();
+      if (!j.ok) return toast('刪除失敗：' + (j.error === 'forbidden' ? '沒有控制權限' : (j.error || '未知')));
+      forgetRoom(ROOM);
+      try { localStorage.removeItem(LS_KEY); } catch(e){}
+      location.href = BASE + '?deleted=' + encodeURIComponent(ROOM);
+    } catch (e) { toast('刪除失敗（網路中斷？）'); }
+  };
+
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space') { e.preventDefault(); $('btnToggle').click(); }
+    else if (e.key === 'r' || e.key === 'R') send({ cmd: 'restart' });
+    else if (e.key === 'ArrowRight') go(S.idx + 1);
+    else if (e.key === 'ArrowLeft') go(S.idx - 1);
+  });
+}
+
+/* =====================================================================
+   多場次：標題、控制權限、分享連結、首頁
+   ===================================================================== */
+function renderMeta(){
+  const m = meta();
+  $('title').textContent = m.title;
+  $('subtitle').textContent = m.subtitle || '';
+  $('pickTitle').textContent = m.title;
+  $('pickSub').textContent = m.subtitle || '';
+  if (MODE === 'control' && !$('metaBox').contains(document.activeElement)) {
+    $('metaTitle').value = (S && S.meta && S.meta.title) || m.title;
+    $('metaSub').value = (S && S.meta) ? (S.meta.subtitle || '') : (m.subtitle || '');
+  }
+  if (MODE === 'control' && KEY_OK && !LEGACY && !LOCAL) rememberRoom({ room: ROOM, key: KEY, title: m.title, sub: m.subtitle || '' });
+}
+
+function updateCtlNotice(){
+  if (MODE !== 'control') return;
+  const n = $('ctlNotice');
+  let txt = '';
+  if (!LOCAL && BACKEND_VER && BACKEND_VER < 3)
+    txt = '⚠ Apps Script 後台還是舊版，「活動名稱」與多場次功能無法使用。請把新的 Code.gs 貼進 Apps Script，用「管理部署作業 → 編輯 → 新版本」重新部署。';
+  if (KEY_OK === false)
+    txt = '🔒 這個連結沒有控制權限，畫面只能看、不能操作。請用建立場次時拿到的「計時人員控制連結」開啟。';
+  if (n.textContent !== txt) { n.textContent = txt; n.hidden = !txt; }
+  $('control').classList.toggle('locked', KEY_OK === false);
+  if (KEY_OK === true && !LEGACY) rememberRoom({ room: ROOM, key: KEY, title: meta().title, sub: meta().subtitle || '' });
+}
+
+function showNotFound(oldBackend){
+  NOT_FOUND = true;
+  document.body.classList.add('picking');
+  $('picker').hidden = true;
+  if (oldBackend) $('nfText').textContent = '同步後台還是舊版，不認得這個場次代號。請管理者把新的 Code.gs 部署到 Apps Script（管理部署作業 → 編輯 → 新版本）。';
+  $('notFound').hidden = false;
+}
+
+/* ---------- 分享連結＋QR code ---------- */
+function shareLinks(room, key){
+  const q = 'room=' + encodeURIComponent(room);
+  const list = [
+    { name: '📋 座長／會場電腦', desc: '議程＋計時，只能看', url: BASE + '?' + q + '&view=agenda' },
+    { name: '⏱ 講師電腦', desc: '全螢幕大字計時器＋提醒規則，只能看', url: BASE + '?' + q + '&view=timer' },
+  ];
+  if (key || LEGACY) list.push({ name: '🎛 計時人員控制連結', secret: !!key,
+    desc: key ? '可以操作計時器。只給計時人員，不要投影、不要印出、不要公開。' : '舊場次不需金鑰，有網址就能操作。',
+    url: BASE + '?' + q + '&mode=control' + (key ? '&key=' + encodeURIComponent(key) : '') });
+  return list;
+}
+function qrSvg(url){
+  try { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
+  catch (e) { return ''; }
+}
+function renderShare(box, room, key, m){
+  const list = shareLinks(room, key);
+  box.innerHTML = `<div class="share">${list.map(l => `
+      <div class="shareItem${l.secret ? ' secret' : ''}">
+        <div class="qr">${qrSvg(l.url)}</div>
+        <div><div class="sn">${esc(l.name)}</div><div class="sd">${esc(l.desc)}</div>
+          <code>${esc(l.url)}</code>
+          <div class="row"><button data-copy="${esc(l.url)}">複製連結</button><a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:var(--green);font-weight:700;font-size:14px">開啟 ↗</a></div>
+        </div>
+      </div>`).join('')}
+      <div class="row">
+        <button data-act="copyView">📨 複製座長＋講師連結（可寄給同事）</button>
+        <button data-act="print">🖨 列印 QR code 單張（不含控制連結）</button>
+      </div>
+    </div>`;
+  box.onclick = e => {
+    const b = e.target.closest('[data-copy],[data-act]'); if (!b) return;
+    if (b.dataset.copy) return copyText(b.dataset.copy, '已複製連結');
+    if (b.dataset.act === 'copyView') {
+      const t = (m && m.title ? m.title + (m.subtitle ? '｜' + m.subtitle : '') + '\n' : '') +
+        list.filter(l => !l.secret && !/控制/.test(l.name)).map(l => l.name.replace(/^\S+\s/, '') + '：' + l.url).join('\n');
+      return copyText(t, '已複製座長與講師連結');
+    }
+    if (b.dataset.act === 'print') printShare(room, key, m);
+  };
+}
+function copyText(t, msg){
+  const done = () => toast(msg);
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t, done));
+  else fallbackCopy(t, done);
+}
+function fallbackCopy(t, done){
+  const a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0';
+  document.body.appendChild(a); a.select();
+  try { document.execCommand('copy'); done(); } catch (e) { toast('無法自動複製，請手動選取連結'); }
+  a.remove();
+}
+function printShare(room, key, m){
+  const list = shareLinks(room, key).filter(l => !/控制/.test(l.name));
+  const w = window.open('', '_blank');
+  if (!w) return toast('瀏覽器擋住了新視窗，請允許彈出視窗後再按一次');
+  w.document.write(`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(m.title)}｜計時器 QR code</title>
+    <style>body{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;margin:24px;color:#1f2d24}
+    h1{font-size:26px;margin:0}h2{font-size:16px;color:#555;font-weight:400;margin:4px 0 18px}
+    .it{display:flex;gap:22px;align-items:center;border:1px solid #ccc;border-radius:14px;padding:16px;margin-bottom:16px;break-inside:avoid}
+    .it svg{width:220px;height:220px}.n{font-size:22px;font-weight:800}.d{color:#555;margin:6px 0}.u{font-size:12px;word-break:break-all;color:#333}</style></head><body>
+    <h1>${esc(m.title)}</h1><h2>${esc(m.subtitle || '')}${m.subtitle ? '　｜　' : ''}場次代號 ${esc(room)}</h2>
+    ${list.map(l => `<div class="it">${qrSvg(l.url)}<div><div class="n">${esc(l.name)}</div><div class="d">${esc(l.desc)}</div><div class="u">${esc(l.url)}</div></div></div>`).join('')}
+    <script>onload=()=>setTimeout(()=>print(),200)<\/script></body></html>`);
+  w.document.close();
+}
+
+/* ---------- 我建立的場次（只存在這台電腦的瀏覽器） ---------- */
+function myRooms(){ try { const a = JSON.parse(lsGet(LS_ROOMS) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function rememberRoom(r){
+  const a = myRooms(), i = a.findIndex(x => x.room === r.room);
+  const old = i >= 0 ? a[i] : {};
+  const n = Object.assign({ created: Date.now() }, old, r);
+  if (i >= 0 && JSON.stringify(old) === JSON.stringify(n)) return;
+  if (i >= 0) a.splice(i, 1);
+  a.unshift(n);
+  lsSet(LS_ROOMS, JSON.stringify(a.slice(0, 50)));
+}
+function forgetRoom(room){ lsSet(LS_ROOMS, JSON.stringify(myRooms().filter(x => x.room !== room))); }
+
+/* ---------- 首頁 ---------- */
+function showHome(){
+  document.body.classList.add('picking');
+  document.title = CONFIG.siteName;
+  $('home').hidden = false;
+  if (Q.get('deleted')) toast('場次 ' + Q.get('deleted') + ' 已刪除');
+  renderMyRooms();
+  $('btnCreate').onclick = createRoom;
+  $('btnCreateAnother').onclick = () => { $('createdCard').hidden = true; $('createCard').hidden = false; $('newTitle').value = ''; $('newSub').value = ''; $('newAgenda').value = ''; $('newTitle').focus(); };
+  $('btnOpen').onclick = openRoom;
+  $('openCode').onkeydown = e => { if (e.key === 'Enter') openRoom(); };
+  $('myRooms').onclick = e => {
+    const b = e.target.closest('[data-share],[data-forget]'); if (!b) return;
+    const r = myRooms().find(x => x.room === (b.dataset.share || b.dataset.forget)); if (!r) return;
+    if (b.dataset.forget) {
+      if (!confirm('從清單移除「' + r.title + '」？（只是從這台電腦的清單拿掉，場次本身不會被刪除；控制連結請先存好）')) return;
+      forgetRoom(r.room); renderMyRooms(); return;
+    }
+    showCreated(r, true);
+  };
+}
+function renderMyRooms(){
+  const a = myRooms();
+  $('myRooms').innerHTML = a.length ? a.map(r => `
+    <li><div class="mt">${esc(r.title)}</div>
+      <div class="md">${r.sub ? esc(r.sub) + '・' : ''}代號 ${esc(r.room)}・建立於 ${new Date(r.created).toLocaleDateString('zh-TW')}</div>
+      <div class="row">
+        <a class="pill" style="text-decoration:none" href="${esc(shareLinks(r.room, r.key).find(l => l.secret).url)}">🎛 控制台</a>
+        <button data-share="${esc(r.room)}">🔗 連結與 QR code</button>
+        <button data-forget="${esc(r.room)}" class="ghost" title="從清單移除">✕</button>
+      </div></li>`).join('')
+    : '<li class="hint">還沒有。建立場次後會出現在這裡，方便之後找回控制連結。</li>';
+}
+function showCreated(r, existing){
+  $('createdCard').querySelector('h2').textContent = existing ? '🔗 場次連結' : '✅ 場次已建立';
+  $('createdTitle').textContent = r.title + (r.sub ? '｜' + r.sub : '');
+  $('createdCode').textContent = r.room;
+  renderShare($('createdShare'), r.room, r.key, { title: r.title, subtitle: r.sub });
+  $('createdGo').href = shareLinks(r.room, r.key).find(l => l.secret).url;
+  $('createCard').hidden = true;
+  $('createdCard').hidden = false;
+  $('createdCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function createRoom(){
+  const title = $('newTitle').value.trim(), sub = $('newSub').value.trim();
+  const err = m => { $('createErr').textContent = m; };
+  if (!title) { err('請填活動名稱'); $('newTitle').focus(); return; }
+  const agenda = textToAgenda($('newAgenda').value);
+  err('');
+  if (LOCAL) {
+    const room = Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('');
+    const st = Object.assign(blankState(), { rev: 1, meta: { title, subtitle: sub }, agenda: cleanAgenda(agenda) });
+    st.dur = st.left = clampSec(((agenda[0] && agenda[0].min > 0) ? agenda[0].min : 10) * 60);
+    lsSet('syncTimer_state_' + room, JSON.stringify(st));
+    const r = { room, key: 'local', title, sub, created: Date.now() };
+    rememberRoom(r); renderMyRooms(); showCreated(r); return;
+  }
+  const btn = $('btnCreate'); btn.disabled = true; btn.textContent = '建立中…';
+  try {
+    const res = await fetch(CONFIG.GAS_URL, { method: 'POST', body: JSON.stringify({ c: { cmd: 'create', meta: { title, subtitle: sub }, agenda: agenda.length ? agenda : null } }) });
+    const j = await res.json();
+    if (!j.room || !j.key) {
+      err(j.error === 'full' ? '後台儲存空間已滿，請聯絡管理者清理舊場次' : (j.error === 'busy' ? '系統忙碌，請再按一次' : '建立失敗：同步後台還是舊版，請管理者重新部署新的 Code.gs'));
+      return;
+    }
+    lsSet('syncTimer_key_' + j.room, j.key);
+    const r = { room: j.room, key: j.key, title, sub, created: Date.now() };
+    rememberRoom(r); renderMyRooms(); showCreated(r);
+  } catch (e) {
+    err('建立失敗：連不到同步後台（請確認網路可以連到 script.google.com）');
+  } finally {
+    btn.disabled = false; btn.textContent = '建立場次';
+  }
+}
+function openRoom(){
+  const v = $('openCode').value.trim();
+  if (!v) return;
+  let q = null;
+  if (/[?&]room=/.test(v)) { try { q = new URL(v, location.href).search; } catch(e){ q = '?' + v.split('?').pop(); } }
+  else {
+    const code = v.replace(/[^\w-]/g, '');
+    if (!code) { $('openErr').textContent = '代號格式不對'; return; }
+    q = '?room=' + encodeURIComponent(/^[a-z]$/.test(code) ? code.toUpperCase() : (/^[A-Z]$/.test(code) ? code : code.toLowerCase()));
+  }
+  location.href = BASE + q;
+}
+
+/* =====================================================================
+   啟動
+   ===================================================================== */
+/* ---------- 模式選單：網址沒有指定模式時，先讓使用者選 ---------- */
+const MODES = [
+  { key: 'control', icon: '🎛', name: '計時人員（主控）',   desc: '控制開始／暫停／重新計時、換講者、送提示訊息', q: 'mode=control' },
+  { key: 'agenda',  icon: '📋', name: '座長／會場電腦',     desc: '議程＋計時，跟著主控電腦同步',               q: 'view=agenda' },
+  { key: 'timer',   icon: '⏱', name: '講師電腦',           desc: '只顯示全螢幕大字計時器（不含議程）',         q: 'view=timer' },
+];
+function modeUrl(m){ return location.pathname + '?room=' + encodeURIComponent(ROOM) + '&' + m.q + (m.key === 'control' && KEY && !LEGACY ? '&key=' + encodeURIComponent(KEY) : ''); }
+function showPicker(){
+  document.body.classList.add('picking');
+  const cur = MODE === 'control' ? 'control' : (VIEW === 'speaker' ? 'timer' : (PICK ? '' : 'agenda'));
+  renderMeta();
+  $('pickCode').textContent = LEGACY ? '' : '場次代號：' + ROOM;
+  const noKey = !LOCAL && !LEGACY && !KEY;
+  $('pickList').innerHTML = MODES.map(m => (m.key === 'control' && noKey)
+    ? `<div class="pickCard off" title="需要控制連結">
+         <span class="pi">🔒</span><span class="pn">${esc(m.name)}</span><span class="pd">需要建立場次時拿到的「計時人員控制連結」，請向建立場次的人索取</span>
+       </div>`
+    : `<a class="pickCard${m.key === cur ? ' now' : ''}" href="${esc(modeUrl(m))}">
+       <span class="pi">${m.icon}</span><span class="pn">${esc(m.name)}${m.key === cur ? '<em>目前使用</em>' : ''}</span><span class="pd">${esc(m.desc)}</span>
+     </a>`).join('');
+  $('picker').hidden = false;
+}
+$('btnMode').onclick = showPicker;
+$('pickClose').onclick = () => { $('picker').hidden = true; document.body.classList.remove('picking'); };
+
+$('fsHint').onclick = () => { $('fsHint').hidden = true; document.documentElement.requestFullscreen?.().catch(() => {}); };
+document.body.classList.toggle('speaker', VIEW === 'speaker');
+
+if (HOME) {
+  showHome();
+} else if (PICK) {
+  $('pickClose').hidden = true;
+  showPicker();
+  if (!LOCAL) poll().then(() => { if (!NOT_FOUND) showPicker(); });
+} else {
+  if (VIEW === 'speaker' && MODE !== 'control') $('fsHint').hidden = false;
+  if (MODE === 'control') setupControl();
+  S = null; accept(LOCAL ? localRead() : null);
+  setInterval(tick, 100);
+  pollLoop();
+}
+</script>
+</body>
+</html>
